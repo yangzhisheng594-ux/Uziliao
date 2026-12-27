@@ -906,7 +906,7 @@ function SourceSheet({ doc, onClose, onPreview, sourceOnly = false }: { doc: Pap
         <ShieldCheck size={18} />
         <div>
           <b>{sourceOnly ? '资料在网盘' : '原卷在网盘'}</b>
-          <p>{sourceOnly ? '点「打开网盘」跳到百度网盘，提取码已带在链接里。' : '资料哭只放封面和题目索引。'}</p>
+          <p>{sourceOnly ? '点「打开网盘」跳到百度网盘，提取码已带在链接里。' : 'U资料只放封面和题目索引。'}</p>
         </div>
       </div>
 

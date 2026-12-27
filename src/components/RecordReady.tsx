@@ -35,7 +35,8 @@ export function RecordReady({ status, modelDl, onAllowMic, onOpenSettings, onBat
     { key: 'notify', title: '录音状态通知', bad: '看不到录音状态', ok: '通知已开', action: onNotify, actionText: '打开通知' },
     { key: 'model', title: '语音转文字', bad: '模型没下，只能存音频', ok: '离线模型已就绪', action: onModel, actionText: '下载模型' },
   ]
-  const visible = rows.filter(row => status[row.key] !== 'none' && status[row.key] !== 'unknown')
+  // unknown 不隐藏：无原生桥/未探测时按「待确认」列出来并给申请按钮；只有该平台不适用（none）才隐藏
+  const visible = rows.filter(row => status[row.key] !== 'none')
   const blocking = visible.some(row => status[row.key] !== 'ok')
   const downloadingModel = modelDl?.phase === 'downloading'
   const downloadLabel = downloadingModel ? `正在下载中 ${modelDl.percent}%` : ''
@@ -53,12 +54,13 @@ export function RecordReady({ status, modelDl, onAllowMic, onOpenSettings, onBat
       <ul className="ready-list">
         {visible.map(row => {
           const done = status[row.key] === 'ok'
+          const unknown = status[row.key] === 'unknown'
           const downloading = row.key === 'model' && modelDl?.phase === 'downloading'
           const failed = row.key === 'model' && modelDl?.phase === 'error'
           const label = downloading ? `下载中 ${modelDl.percent}%` : failed ? '重试' : row.actionText
           return <li key={row.key} className={done ? 'is-done' : ''}>
             <span className="ready-mark">{done ? <Check size={15} /> : <Loader2 size={15} className={downloading ? 'is-spin' : undefined} />}</span>
-            <span className="ready-text"><b>{row.title}</b><small>{done ? row.ok : downloading ? `正在下载中 ${modelDl.percent}%` : failed ? modelDl.message : row.bad}</small></span>
+            <span className="ready-text"><b>{row.title}</b><small>{done ? row.ok : downloading ? `正在下载中 ${modelDl.percent}%` : failed ? modelDl.message : unknown ? '待确认，还没拿到系统授权状态' : row.bad}</small></span>
             {!done && row.action && <button type="button" className="ready-action" disabled={downloading} onClick={row.action}>{row.key === 'model' && !downloading && <Download size={13} />}{label}</button>}
           </li>
         })}

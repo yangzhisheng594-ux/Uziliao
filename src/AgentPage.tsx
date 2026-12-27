@@ -23,7 +23,7 @@ import { AdvancedPage, PermissionsPage, PhoneOpsPage } from './agentSettings/Sys
 import { ChannelsPage, ComputerAccessPage, McpPage, SkillsPage } from './agentSettings/ExtPages'
 import { AboutPage, AppearancePage, BackupPage } from './agentSettings/LookPages'
 
-// 4.3.0：个人 Agent 页按 Mika「设置」整棵树补全——首页 15 行 Mika 同款 + 资料哭自己的 Deadline 雷达；
+// 4.3.0：个人 Agent 页按 Mika「设置」整棵树补全——首页 15 行 Mika 同款 + U资料自己的 Deadline 雷达；
 // 每行点进二级页（‹ 返回）；顶部搜索设置；缺权限时顶部给状态汇总。聊天仍只在悬浮球里。
 type AgentSection =
   | 'model' | 'phoneOps' | 'permissions' | 'notify' | 'mcp' | 'skills' | 'channels' | 'computerAccess'

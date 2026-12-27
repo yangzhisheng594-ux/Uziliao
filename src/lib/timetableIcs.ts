@@ -70,7 +70,7 @@ export function timetableToIcs(
     'PRODID:-//Ziliaoku//Timetable//CN',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
-    `X-WR-CALNAME:${escapeIcs(options.calendarName || '资料哭课表')}`,
+    `X-WR-CALNAME:${escapeIcs(options.calendarName || 'U资料课表')}`,
     'X-WR-TIMEZONE:Asia/Shanghai',
   ]
 

@@ -301,7 +301,7 @@ export function SettingsPage({
         <span className="settings-row-text"><b>隐私与政策</b><span className="settings-note">隐私政策 · 使用说明 · 诊断日志</span></span>
         <ChevronRight size={17} className="settings-row-end" />
       </button>
-      <p className="settings-foot">资料哭 v{build ? build.versionName : __APP_VERSION__}</p>
+      <p className="settings-foot">U资料 v{build ? build.versionName : __APP_VERSION__}</p>
     </div>
 
     {toast && <div className="msg-toast">{toast}</div>}

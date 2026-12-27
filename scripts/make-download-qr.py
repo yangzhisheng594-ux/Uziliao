@@ -15,7 +15,7 @@ from PIL import Image, ImageDraw, ImageFont
 from qrcode.image.styledpil import StyledPilImage
 from qrcode.image.styles.moduledrawers.pil import RoundedModuleDrawer
 
-URL = sys.argv[1] if len(sys.argv) > 1 else "https://yangzhisheng594-ux.github.io/ziliaoku-release/"
+URL = sys.argv[1] if len(sys.argv) > 1 else "https://github.com/yangzhisheng594-ux/Uziliao/releases/latest"
 OUT = sys.argv[2] if len(sys.argv) > 2 else "download-qr.png"
 
 # 版本号从 package.json 读，避免图上写死旧版本

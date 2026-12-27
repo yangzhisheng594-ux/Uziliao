@@ -172,7 +172,7 @@ function drawFooter(context: CanvasRenderingContext2D, course?: string) {
   context.fillStyle = '#98958D'
   context.font = '400 10px "Noto Sans SC", "PingFang SC", sans-serif'
   context.textBaseline = 'alphabetic'
-  context.fillText('资料哭 · 本地预览', 24, 490)
+  context.fillText('U资料 · 本地预览', 24, 490)
   if (course) context.fillText(clipLine(context, course, 190), 170, 490)
 }
 

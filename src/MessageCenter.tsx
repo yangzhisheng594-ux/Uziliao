@@ -3,7 +3,8 @@ import { ChevronLeft, Megaphone, MessageCircle, Share2 } from 'lucide-react'
 import { loadNotices, markNoticeRead, type Notice } from './lib/messages'
 import { shareText } from './lib/shareText'
 
-const APP_DOWNLOAD_LINK = 'https://github.com/yangzhisheng594-ux/ziliaoku-release/releases/latest'
+// 新仓库还没有 Release：未发版前指向仓库主页，发版后换成 https://github.com/yangzhisheng594-ux/Uziliao/releases/latest
+const APP_DOWNLOAD_LINK = 'https://github.com/yangzhisheng594-ux/Uziliao'
 
 const two = (value: number) => String(value).padStart(2, '0')
 

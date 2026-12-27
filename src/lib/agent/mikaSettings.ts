@@ -22,8 +22,8 @@ export const CAPSULE_ENTRY_LABELS: Record<CapsuleEntryId, string> = {
   type: '打字',
   favorites: '常用任务',
   newChat: '新对话',
-  teach: '教资料哭',
-  openApp: '打开资料哭',
+  teach: '教U资料',
+  openApp: '打开U资料',
 }
 export const DEFAULT_CAPSULE_ENTRIES: CapsuleEntryId[] = ['askScreen', 'talk', 'type', 'favorites']
 export type AppearanceMode = 'system' | 'light' | 'dark'
@@ -148,10 +148,10 @@ export type MikaSettings = {
 }
 
 export const CHANNEL_META: { id: ChannelId; name: string; desc: string; placeholder: string }[] = [
-  { id: 'wechat', name: '微信', desc: '通过微信私聊控制资料哭', placeholder: '微信渠道地址 / 令牌' },
-  { id: 'telegram', name: 'Telegram', desc: '通过个人 Telegram 机器人私聊控制资料哭', placeholder: 'Bot Token' },
-  { id: 'discord', name: 'Discord', desc: '通过自己的机器人私聊指挥资料哭', placeholder: 'Bot Token' },
-  { id: 'slack', name: 'Slack', desc: '通过 Socket Mode 在 Slack 私聊中指挥资料哭', placeholder: 'Bot Token / App Token' },
+  { id: 'wechat', name: '微信', desc: '通过微信私聊控制U资料', placeholder: '微信渠道地址 / 令牌' },
+  { id: 'telegram', name: 'Telegram', desc: '通过个人 Telegram 机器人私聊控制U资料', placeholder: 'Bot Token' },
+  { id: 'discord', name: 'Discord', desc: '通过自己的机器人私聊指挥U资料', placeholder: 'Bot Token' },
+  { id: 'slack', name: 'Slack', desc: '通过 Socket Mode 在 Slack 私聊中指挥U资料', placeholder: 'Bot Token / App Token' },
 ]
 
 export function defaultMikaSettings(): MikaSettings {

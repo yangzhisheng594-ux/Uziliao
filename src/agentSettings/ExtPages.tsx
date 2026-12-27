@@ -1,4 +1,4 @@
-/** 4.3.0 MCP 服务器 / 技能 / 消息渠道 / 让 AI 用资料哭 四页。 */
+/** 4.3.0 MCP 服务器 / 技能 / 消息渠道 / 让 AI 用U资料 四页。 */
 import { useState } from 'react'
 import { CHANNEL_META, SKILL_SECTIONS, skillTemplateBody, uniqueSkillCopyName, validateSkillDraft, type ChannelId, type McpServer, type Skill } from '../lib/agent/mikaSettings'
 import { probeMcpServer } from '../lib/agent/mcpTest'
@@ -141,7 +141,7 @@ export function McpPage({ onBack }: { onBack: () => void }) {
   </SubPage>
 }
 
-const SKILL_SOURCE_LABEL: Record<Skill['source'], string> = { user: '按你的要求写下', imported: '导入的', learned: '资料哭学会的' }
+const SKILL_SOURCE_LABEL: Record<Skill['source'], string> = { user: '按你的要求写下', imported: '导入的', learned: 'U资料学会的' }
 
 export function SkillsPage({ onBack }: { onBack: () => void }) {
   const { s, mutate } = useAgent()
@@ -227,7 +227,7 @@ export function ChannelsPage({ onBack }: { onBack: () => void }) {
 
   return <SubPage title="消息渠道" section="channels" onBack={onBack}>
     <Group>
-      <InfoRow label="消息渠道" value="未接入" sub="渠道网关尚未接入，暂时不能从微信 / Telegram / Discord / Slack 给资料哭发消息。" />
+      <InfoRow label="消息渠道" value="未接入" sub="渠道网关尚未接入，暂时不能从微信 / Telegram / Discord / Slack 给U资料发消息。" />
     </Group>
     {CHANNEL_META.map(meta => {
       const cfg = s.channels[meta.id]
@@ -267,9 +267,9 @@ export function ComputerAccessPage({ onBack }: { onBack: () => void }) {
       setMsg('已复制配置（网关端口待接入后生效）')
     } catch { setMsg('复制失败，请手动复制') }
   }
-  return <SubPage title="让 AI 用资料哭" section="computerAccess" onBack={onBack}>
+  return <SubPage title="让 AI 用U资料" section="computerAccess" onBack={onBack}>
     <Group>
-      <ToggleRow label="启用" sub="电脑上的 AI 通过 MCP 把事交给手机上的资料哭" checked={ca.enabled} onChange={v => mutate(cur => ({ ...cur, computerAccess: { ...cur.computerAccess, enabled: v } }))} />
+      <ToggleRow label="启用" sub="电脑上的 AI 通过 MCP 把事交给手机上的U资料" checked={ca.enabled} onChange={v => mutate(cur => ({ ...cur, computerAccess: { ...cur.computerAccess, enabled: v } }))} />
       <InfoRow label="已接入的 AI" value={`${ca.ais.length} 个在用`} sub={ca.ais.length === 0 ? '还没有。在「接一个新的 AI」里接。' : undefined} />
       {ca.ais.map(ai => <div className="settings-row" key={ai.id}>
         <span className="settings-row-text"><b>{ai.name}</b></span>
@@ -284,7 +284,7 @@ export function ComputerAccessPage({ onBack }: { onBack: () => void }) {
         <button type="button" className="np-btn" onClick={() => void copyConfig()}>复制</button>
       </div>
     </Group>
-    <p className="np-muted">资料哭没有自己的服务器：对话只发给你设置的模型服务商。</p>
+    <p className="np-muted">U资料没有自己的服务器：对话只发给你设置的模型服务商。</p>
     {msg && <Banner>{msg}</Banner>}
   </SubPage>
 }

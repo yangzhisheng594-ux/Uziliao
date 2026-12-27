@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 
-/** 封面偏好：开着就用文件真实内容生成封面，关掉就统一用资料哭设计封面。 */
+/** 封面偏好：开着就用文件真实内容生成封面，关掉就统一用U资料设计封面。 */
 const COVER_PRELOAD_KEY = 'ziliaoku-cover-preload-v1'
 const listeners = new Set<() => void>()
 

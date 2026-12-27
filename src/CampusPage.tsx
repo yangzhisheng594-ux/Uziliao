@@ -171,7 +171,7 @@ export function CampusPage() {
           <ExternalLink size={16} />
         </button>)}
       </div>
-      <p className="campus-foot">网课账号、作业提交和小节进度都在官方平台里完成，资料哭不保存账号。</p>
+      <p className="campus-foot">网课账号、作业提交和小节进度都在官方平台里完成，U资料不保存账号。</p>
     </div>}
 
     {tab === 'exams' && <div className="campus-panel" role="tabpanel" data-campus-panel="exams">
@@ -256,7 +256,7 @@ export function CampusPage() {
           <ExternalLink size={16} />
         </button>)}
       </div>
-      <p className="campus-foot">查书、查论文和校外访问都需要在官方页面登录统一身份认证，资料哭不接触账号密码。</p>
+      <p className="campus-foot">查书、查论文和校外访问都需要在官方页面登录统一身份认证，U资料不接触账号密码。</p>
     </div>}
 
     {tab === 'guides' && <div className="campus-panel" role="tabpanel" data-campus-panel="guides">

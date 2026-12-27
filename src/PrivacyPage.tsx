@@ -6,8 +6,8 @@ import './Privacy.css'
 /**
  * 隐私政策与使用说明。
  *
- * 参考微信隐私保护指引的「说清楚、不绕弯」写法，只保留资料哭真实存在的场景：
- * 没有账号、没有广告、没有埋点，资料和录音只在本机。微信有、资料哭没有的条款直接删。
+ * 参考微信隐私保护指引的「说清楚、不绕弯」写法，只保留U资料真实存在的场景：
+ * 没有账号、没有广告、没有埋点，资料和录音只在本机。微信有、U资料没有的条款直接删。
  *
  * 1.0.90 起这两个正文也直接内嵌在设置页的折叠板块里（PrivacyBody / GuideBody），
  * 独立页 PrivacyPage 仍保留，供底部导航等旧入口使用。
@@ -15,7 +15,7 @@ import './Privacy.css'
 
 const CONTACT_EMAIL = '1562602410@qq.com'
 const CONTACT_WECHAT_OFFICIAL = '狮山百事通'
-const CONTACT_REPO = 'github.com/yangzhisheng594-ux/ziliaoku'
+const CONTACT_REPO = 'github.com/yangzhisheng594-ux/Uziliao'
 const CONTACT_DATE = '2026-12-13'
 
 /** 「一分钟上手」视频占位：先用抖音首页顶着，换成真实教学视频后只改这一行。 */
@@ -47,7 +47,7 @@ export function PrivacyBody() {
 
     <div className="privacy-section">
       <h2>一、谁在提供服务</h2>
-      <p>资料哭（包名 com.ziliaoku.app）由友友校园·杨志胜个人开发维护。</p>
+      <p>U资料（安卓包名 com.udata.study）由友友校园·杨志胜个人开发维护。</p>
       <p>联系渠道：微信公众号「{CONTACT_WECHAT_OFFICIAL}」、邮箱 {CONTACT_EMAIL}、代码仓库 {CONTACT_REPO}。</p>
     </div>
 
@@ -78,12 +78,12 @@ export function PrivacyBody() {
     <div className="privacy-section">
       <h2>四、存储、删除与备份</h2>
       <p>资料、录音、笔记和作答记录存放在应用私有目录；删除某条内容、清空「最近删除」或卸载应用后，对应数据会从本机删除。</p>
-      <p>资料哭不做云同步。换手机或卸载前，重要文件请先在应用内导出或另存；卸载后无法由开发者帮你找回。</p>
+      <p>U资料不做云同步。换手机或卸载前，重要文件请先在应用内导出或另存；卸载后无法由开发者帮你找回。</p>
     </div>
 
     <div className="privacy-section">
       <h2>五、对外提供与第三方</h2>
-      <p>资料哭不向任何第三方出售、出租或共享你的资料、录音、笔记和作答记录，也不含广告 SDK、统计埋点和用户画像。</p>
+      <p>U资料不向任何第三方出售、出租或共享你的资料、录音、笔记和作答记录，也不含广告 SDK、统计埋点和用户画像。</p>
       <p>「检查更新」以及启动时的版本检查会向 GitHub 请求公开的版本信息，请求里只有版本查询，不包含你的文件、笔记、录音或账号；断网或请求失败不影响离线使用。</p>
       <p>应用发生闪退或脚本崩溃时，会把崩溃类型、版本号、设备与系统、出错页面、错误信息和堆栈等技术信息，发送到开发者在 GitHub Release 中配置的通知地址，用于尽快定位和修复；不包含你的资料文件、笔记内容、录音或账号。</p>
       <p>你主动点「用其他应用打开」「上传」或「分享」时，文件会交给你选择的那个应用或服务器，后续处理受对方的隐私规则约束。</p>
@@ -102,9 +102,9 @@ export function PrivacyBody() {
 
     <div className="privacy-section">
       <h2>七、未成年人、变更与生效</h2>
-      <p>资料哭面向高等院校在校学生，不面向未满十四周岁的未成年人，也不主动收集未成年人信息。</p>
+      <p>U资料面向高等院校在校学生，不面向未满十四周岁的未成年人，也不主动收集未成年人信息。</p>
       <p>后续新增云同步、账号等会改变数据处理方式的功能，会在版本更新说明里写清楚，并重新征得你同意。</p>
-      <p>本政策自 {CONTACT_DATE} 起生效，适用于资料哭 1.0 及以后版本。</p>
+      <p>本政策自 {CONTACT_DATE} 起生效，适用于U资料 1.0 及以后版本。</p>
     </div>
   </div>
 }
@@ -117,7 +117,7 @@ export function GuideBody() {
       <BookOpen size={24} />
       <div>
         <b>一分钟上手</b>
-        <p>资料哭把「导入资料、阅读、录音转写、真题复习」放在四个底部入口里，打开就能用。</p>
+        <p>U资料把「导入资料、阅读、录音转写、真题复习」放在四个底部入口里，打开就能用。</p>
         {/* 视频占位：点了直接跳抖音，后面换成真实的一分钟教学视频 */}
         <button type="button" className="privacy-video" onClick={() => { setVideoFail(!openExternal(GUIDE_VIDEO_URL)) }}>
           <PlayCircle size={16} />看一分钟视频
@@ -129,7 +129,7 @@ export function GuideBody() {
     <div className="privacy-section">
       <h2>一、导入资料</h2>
       <div className="guide-step"><i>1</i><div><b>点顶部「导入资料」</b><p>选「最近的文件」或按类型选，可多选。</p></div></div>
-      <div className="guide-step"><i>2</i><div><b>从微信 / QQ 导入</b><p>聊天里长按文件 → 其他应用打开 → 资料哭。</p></div></div>
+      <div className="guide-step"><i>2</i><div><b>从微信 / QQ 导入</b><p>聊天里长按文件 → 其他应用打开 → U资料。</p></div></div>
       <div className="guide-step"><i>3</i><div><b>手机里的文档</b><p>开「所有文件访问权限」能直接浏览手机文档；不开也能用系统选择器。</p></div></div>
     </div>
 

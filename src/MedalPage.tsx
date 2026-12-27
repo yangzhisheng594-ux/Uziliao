@@ -45,7 +45,7 @@ export function MedalPage({ onBack }: { onBack: () => void }) {
       <button type="button">去逛逛</button>
     </div>
 
-    <div className="medal-divider">资料哭勋章体系</div>
+    <div className="medal-divider">U资料勋章体系</div>
 
     <div className="medal-group">
       <p className="medal-group-title">每周学习挑战</p>

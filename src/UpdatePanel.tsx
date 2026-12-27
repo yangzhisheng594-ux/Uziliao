@@ -101,7 +101,7 @@ export function UpdatePanel({ onClose, forced = false, initialCheck = null }: { 
     <div className="update-card">
       <header className="update-head">
         <div>
-          <small>资料哭</small>
+          <small>U资料</small>
           <h2>{forced ? '需要更新后才能继续使用' : '检查更新'}</h2>
         </div>
         {!forced && <button type="button" className="update-close" aria-label="关闭" onClick={onClose}><X size={20} /></button>}

@@ -35,7 +35,7 @@ export type UpdateCheck = {
 // 私有仓库的 releases API 对匿名请求返回 404，所以这里必须指向分发仓库。
 // 1.0.x 公开稳定版只看 /releases/latest（不含预发布）；1.1.x 测试线看 releases 列表，
 // 这样预发布也能触发强更，而不会把待测包推给 1.0.86 的普通用户。
-const REPO = 'yangzhisheng594-ux/ziliaoku-release'
+const REPO = 'yangzhisheng594-ux/Uziliao'
 const STABLE_API = `https://api.github.com/repos/${REPO}/releases/latest`
 const PRERELEASE_API = `https://api.github.com/repos/${REPO}/releases?per_page=30`
 const PRERELEASE_FLOOR = '1.1.0'

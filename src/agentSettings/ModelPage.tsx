@@ -175,7 +175,7 @@ export function ModelPage({ onBack }: { onBack: () => void }) {
     <Group title="用途">
       <InfoRow label="主模型" value={modelSummary} sub="思考和办事（真正使用）" />
       <InfoRow label="轻量模型 / 看图模型 / 主模型能看图" value="未接入" sub="只保存过设置，目前所有事都走主模型" />
-      <InfoRow label="图片 / 视频 / 声音模型" value="未接入" sub="只保存设置，资料哭不会生图、生成视频或朗读" />
+      <InfoRow label="图片 / 视频 / 声音模型" value="未接入" sub="只保存设置，U资料不会生图、生成视频或朗读" />
       <InfoRow label="语音输入 / 朗读回答 / 通话方式 / 响应速度" value="未接入" sub="只保存设置，不改变实际行为" />
     </Group>
 

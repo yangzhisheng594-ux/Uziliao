@@ -30,7 +30,7 @@ export function ImportCenter({ busy, hasLocalFiles, onClose, onPick, onScan }: P
       </div>
       {help ? <div className="import-help">
         <div className="import-help-icon"><MessageCircle size={24} /></div>
-        <p className="import-help-step">长按文件 → 其他应用打开 → 资料哭</p>
+        <p className="import-help-step">长按文件 → 其他应用打开 → U资料</p>
         <div className="import-help-actions">
           <button type="button" className="button button-primary" onClick={() => {
             if (!openExternal('weixin://')) setHelpTip('没跳成功：去聊天里长按文件')

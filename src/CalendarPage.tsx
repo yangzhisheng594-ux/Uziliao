@@ -224,7 +224,7 @@ export function CalendarPage({ onChanged }: Props) {
       const text = await exportCalendarIcsText()
       if (!events.length) { setError('还没有日程可以导出'); return }
       if (typeof document === 'undefined') return
-      const fileName = `资料哭校历-${today}.ics`
+      const fileName = `U资料校历-${today}.ics`
       const blob = new Blob([text], { type: 'text/calendar;charset=utf-8' })
       const bridge = (window as unknown as {
         LibraryImport?: { beginExport: (name: string) => string; exportChunk: (id: string, data: string) => void; openExport: (id: string) => void }

@@ -604,29 +604,36 @@ export function Recorder({ initialOpenId, onInitialOpen, onDataChanged, active =
   }, [isAndroid, refreshReady, updateModelDl])
 
   const startModelDownload = useCallback(async () => {
-    const nativeNow = nativeAsrDownloadStatus()
-    if (nativeNow.downloading) {
-      const percent = nativeNow.total ? Math.min(99, Math.round(nativeNow.received * 100 / nativeNow.total)) : modelDlRef.current.percent
-      updateModelDl({ phase: 'downloading', percent, message: '' })
-      return
-    }
-    if (modelDlRef.current.phase === 'downloading') return
-    updateModelDl({ phase: 'downloading', percent: 0, message: '' })
-    const entry = await androidAsrPackage()
-    if (!entry) {
-      const message = '模型清单没拉到，检查网络再试'
-      updateModelDl({ phase: 'error', percent: 0, message })
-      setHint(`语音模型下载失败：${message}`)
-      return
-    }
-    if (nativeAsrModelInstalled()) {
-      updateModelDl({ phase: 'idle', percent: 0, message: '' })
-      setNativeState(nativeAsrAvailable() ? 'ready' : 'missing')
-      refreshReady()
-      return
-    }
-    if (!downloadNativeAsrModel(entry.urls, entry.size)) {
-      const message = '这个安装包没有下载桥'
+    try {
+      const nativeNow = nativeAsrDownloadStatus()
+      if (nativeNow.downloading) {
+        const percent = nativeNow.total ? Math.min(99, Math.round(nativeNow.received * 100 / nativeNow.total)) : modelDlRef.current.percent
+        updateModelDl({ phase: 'downloading', percent, message: '' })
+        return
+      }
+      if (modelDlRef.current.phase === 'downloading') return
+      updateModelDl({ phase: 'downloading', percent: 0, message: '' })
+      const entry = await androidAsrPackage()
+      if (!entry) {
+        const message = '模型清单没拉到，检查网络再试'
+        updateModelDl({ phase: 'error', percent: 0, message })
+        setHint(`语音模型下载失败：${message}`)
+        return
+      }
+      if (nativeAsrModelInstalled()) {
+        updateModelDl({ phase: 'idle', percent: 0, message: '' })
+        setNativeState(nativeAsrAvailable() ? 'ready' : 'missing')
+        refreshReady()
+        return
+      }
+      if (!downloadNativeAsrModel(entry.urls, entry.size)) {
+        const message = '这个安装包没有下载桥'
+        updateModelDl({ phase: 'error', percent: 0, message })
+        setHint(`语音模型下载失败：${message}`)
+      }
+    } catch (cause) {
+      // 清单拉取/下载桥抛异常时不能把 phase 永远留在 downloading，否则开始按钮会一直卡在「正在下载中」
+      const message = cause instanceof Error && cause.message ? cause.message : '模型下载启动失败'
       updateModelDl({ phase: 'error', percent: 0, message })
       setHint(`语音模型下载失败：${message}`)
     }
@@ -840,7 +847,7 @@ export function Recorder({ initialOpenId, onInitialOpen, onDataChanged, active =
     if (event.code === 27) {
       // 麦克风没给：给准确路径，不再弹第二个窗
       abortStart('', false)
-      setError('麦克风未允许：设置 → 应用 → 资料哭 → 权限 → 麦克风')
+      setError('麦克风未允许：设置 → 应用 → U资料 → 权限 → 麦克风')
       return
     }
     if (event.code === 3 || event.code === 5) {
@@ -1160,12 +1167,12 @@ export function Recorder({ initialOpenId, onInitialOpen, onDataChanged, active =
         return
       }
     }
-    // 安卓第一次点：模型/麦克风没弄好先把清单说清；电池和通知只提醒，不拦开始录音
+    // 安卓：本机第一次点开始录音，一律先把检查清单摆出来（麦克风/电池/通知/模型四项都列清）
+    // 电池和通知只是提醒项，不拦开录；无原生桥（如手机浏览器打开）直接报错，不弹空清单
     if (isAndroid && !readyAckRef.current) {
-      const status = readReady()
-      const needs = status.mic !== 'ok' || status.model === 'missing'
-      if (needs) { setReady(status); return }
-      readyAckRef.current = true
+      if (!hasNativeAsrBridge()) { setError('手机版录音需要在安卓 App 内打开'); return }
+      setReady(readReady())
+      return
     }
     if (isAndroid) { await startAndroid(); return }
     await startDesktop()

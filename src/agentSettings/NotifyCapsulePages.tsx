@@ -138,11 +138,11 @@ export function NotifyPage({ onBack }: { onBack: () => void }) {
         <button type="button" role="switch" aria-checked={proactiveState.settings.enabled} aria-label="开启读取通知" className={`settings-switch${proactiveState.settings.enabled ? ' on' : ''}`} onClick={() => toggleProactiveEnabled(!proactiveState.settings.enabled)} />
       </div>
       {!powerState.notif && <div className="settings-row">
-        <span className="settings-row-text"><b>还没有读取通知的权限</b><small>监听：资料哭 · 今天收到 {todayRecent.length} 条通知</small></span>
+        <span className="settings-row-text"><b>还没有读取通知的权限</b><small>监听：U资料 · 今天收到 {todayRecent.length} 条通知</small></span>
         <button type="button" className="np-btn is-primary" onClick={() => {
           const w = window as unknown as { ZlkPower?: { requestNotifications?: () => void; openAppSettings?: () => void } }
           try { w.ZlkPower?.requestNotifications?.() } catch { /* 非安卓 */ }
-          setNoticeText('已请求通知权限（若弹系统框请点允许）；通知使用权请到系统设置 → 通知使用权 里开启资料哭')
+          setNoticeText('已请求通知权限（若弹系统框请点允许）；通知使用权请到系统设置 → 通知使用权 里开启U资料')
         }}>授权</button>
       </div>}
     </Group>
@@ -244,7 +244,7 @@ export function NotifyPage({ onBack }: { onBack: () => void }) {
 // 「长按胶囊直接说话」挪回入口页（Mika 的 CapsuleEntriesScreen 位置）。
 const CAPSULE_MODE_OPTIONS: { value: CapsuleMode; label: string; sub: string }[] = [
   { value: 'off', label: '关闭', sub: '只用通知' },
-  { value: 'always', label: '一直显示', sub: '没有任务时也留一颗资料哭图标' },
+  { value: 'always', label: '一直显示', sub: '没有任务时也留一颗U资料图标' },
 ]
 const ENTRY_PICKER_IDS = CAPSULE_ENTRY_IDS.filter(id => id !== 'teach')
 const CARD_SIZE_OPTIONS = [
@@ -280,7 +280,7 @@ export function CapsulePage({ onBack, onOpenEntries }: { onBack: () => void; onO
   const toggleTile = (v: boolean) => {
     mutate(cur => ({ ...cur, capsule: { ...cur.capsule, tileEnabled: v } }))
     const ok = setNativeTileEnabled(v)
-    setFloatMsg(v ? (ok ? '已启用快捷设置磁贴：在系统快捷设置里添加「资料哭胶囊」' : '设置失败：当前安装包不支持快捷设置磁贴') : '已从快捷设置停用磁贴')
+    setFloatMsg(v ? (ok ? '已启用快捷设置磁贴：在系统快捷设置里添加「U资料胶囊」' : '设置失败：当前安装包不支持快捷设置磁贴') : '已从快捷设置停用磁贴')
   }
 
   return <SubPage title="悬浮胶囊" section="capsule" onBack={onBack}>
@@ -333,7 +333,7 @@ export function CapsulePage({ onBack, onOpenEntries }: { onBack: () => void; onO
       <div className="settings-row">
         <span className="settings-row-text">
           <b>后台保活{powerState.batteryOk ? '：已允许后台运行' : ''}</b>
-          <small>在最近任务里下拉锁定资料哭卡片；划卡后胶囊 1 秒左右自动拉起，但「一键清理」强停后要等重开资料哭才会补回上一轮答案</small>
+          <small>在最近任务里下拉锁定U资料卡片；划卡后胶囊 1 秒左右自动拉起，但「一键清理」强停后要等重开U资料才会补回上一轮答案</small>
         </span>
         <button type="button" className="np-btn" onClick={() => {
           const w = window as unknown as { ZlkPower?: { requestIgnoreBattery?: () => void } }
@@ -344,12 +344,12 @@ export function CapsulePage({ onBack, onOpenEntries }: { onBack: () => void; onO
         <button type="button" className="np-btn" onClick={() => {
           const w = window as unknown as { ZlkPower?: { openAppSettings?: () => void } }
           try { w.ZlkPower?.openAppSettings?.() } catch { /* 非安卓 */ }
-          setFloatMsg('已打开资料哭的应用设置：把「自启动」和「耗电管理 → 允许完全后台行为」打开')
+          setFloatMsg('已打开U资料的应用设置：把「自启动」和「耗电管理 → 允许完全后台行为」打开')
         }}>自启动设置</button>
       </div>
     </div>}
 
-    <p className="agent-settings-footnote">保持后台运行：有的手机会关掉后台的 App；胶囊不见了，请在系统设置里允许资料哭后台运行、自启动。</p>
+    <p className="agent-settings-footnote">保持后台运行：有的手机会关掉后台的 App；胶囊不见了，请在系统设置里允许U资料后台运行、自启动。</p>
     {floatMsg && <Banner>{floatMsg}</Banner>}
   </SubPage>
 }

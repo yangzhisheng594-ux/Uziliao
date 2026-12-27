@@ -988,14 +988,14 @@ export function FloatingBallWindow({ initialStyle, embedded = false }: {
           <button
             type="button"
             className="fb-pocket-ball"
-            aria-label="打开资料哭悬浮球 Agent"
+            aria-label="打开U资料悬浮球 Agent"
             onClick={onBallClick}
             onPointerDown={onDragPointerDown}
             onPointerMove={onDragPointerMove}
             onPointerUp={onDragPointerUp}
             onPointerCancel={() => { dragRef.current = null }}
           >
-            <img src={logoUrl} alt="资料哭" draggable={false} />
+            <img src={logoUrl} alt="U资料" draggable={false} />
             <i className="fb-online-dot" />
           </button>
         </div>
@@ -1006,14 +1006,14 @@ export function FloatingBallWindow({ initialStyle, embedded = false }: {
         <button
           type="button"
           className="fb-mika-ball"
-          aria-label="打开资料哭悬浮球 Agent"
+          aria-label="打开U资料悬浮球 Agent"
           onClick={onBallClick}
           onPointerDown={onDragPointerDown}
           onPointerMove={onDragPointerMove}
           onPointerUp={onDragPointerUp}
           onPointerCancel={() => { dragRef.current = null }}
         >
-          <img src={logoUrl} alt="资料哭" draggable={false} />
+          <img src={logoUrl} alt="U资料" draggable={false} />
         </button>
       </div>
     )
@@ -1032,16 +1032,16 @@ export function FloatingBallWindow({ initialStyle, embedded = false }: {
         className="fb-panel"
         ref={panelRef}
         role="dialog"
-        aria-label="资料哭悬浮球 Agent"
+        aria-label="U资料悬浮球 Agent"
         onPointerDown={onPanelDragPointerDown}
         onPointerMove={onDragPointerMove}
         onPointerUp={onDragPointerUp}
         onPointerCancel={() => { dragRef.current = null }}
       >
         <header className="fb-panel-head">
-          <img src={logoUrl} alt="资料哭" className="fb-panel-avatar" draggable={false} />
+          <img src={logoUrl} alt="U资料" className="fb-panel-avatar" draggable={false} />
           <div className="fb-panel-title">
-            <b>资料哭 Agent</b>
+            <b>U资料 Agent</b>
           </div>
           <button
             type="button"
@@ -1112,7 +1112,7 @@ export function FloatingBallWindow({ initialStyle, embedded = false }: {
             aria-label="问悬浮球 Agent"
             placeholder={dictating
               ? (dictPartial ? `正在听：${dictPartial}` : '正在听，松开变文字…')
-              : (canDictate ? '问资料哭 Agent…（长按说话）' : '问资料哭 Agent…')}
+              : (canDictate ? '问U资料 Agent…（长按说话）' : '问U资料 Agent…')}
             value={input}
             disabled={busy}
             onChange={e => setInput(e.target.value)}

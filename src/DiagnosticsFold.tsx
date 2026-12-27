@@ -17,7 +17,7 @@ function copyText(text: string): boolean {
 
 function shareText(text: string) {
   const bridge = (window as unknown as { ZlkShare?: ShareBridge }).ZlkShare
-  try { if (bridge?.text?.(text, '资料哭诊断日志')) return } catch { /* 没有分享桥就复制 */ }
+  try { if (bridge?.text?.(text, 'U资料诊断日志')) return } catch { /* 没有分享桥就复制 */ }
   copyText(text)
 }
 
@@ -47,7 +47,7 @@ export function DiagnosticsFold() {
   )
 
   const report = useMemo(() => [
-    '===== 资料哭诊断日志 =====',
+    '===== U资料诊断日志 =====',
     `生成时间：${new Date().toLocaleString('zh-CN')}`,
     `版本：${snapshot.version} · WebView：${snapshot.webview} · 屏幕：${snapshot.screen} · JS 内存：${snapshot.memory}`,
     '',

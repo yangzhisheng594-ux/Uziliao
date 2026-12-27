@@ -322,7 +322,7 @@ export function customWidgetSizeLabel(size: WidgetSize): string {
 }
 
 /** 给 AI 工坊的固定说明：明确 API、安全约束、输出 JSON 结构。 */
-export const WIDGET_AI_SYSTEM_PROMPT = `你是资料哭小组件的开发者。只输出一个 JSON 对象，不要解释，不要 Markdown。
+export const WIDGET_AI_SYSTEM_PROMPT = `你是U资料小组件的开发者。只输出一个 JSON 对象，不要解释，不要 Markdown。
 结构：{"name":"名称","size":"4x2|4x1|2x2","permissions":["data","write","network","storage"],"allowedDomains":[],"reason":"为什么需要这些权限","html":"小组件 HTML"}
 规则：
 1. html 是 body 内部的完整片段，可内联 <style> 和 <script>，禁止外链脚本/CSS/字体。

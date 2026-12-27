@@ -33,7 +33,7 @@ export function WidgetPreview({ kind, data }: { kind: WidgetKind; data: WidgetCa
     return (
       <div className={`wv-preview wv-${meta.span}`} aria-label={`${meta.name}预览（${meta.size}）`}>
         <div className="wv-card wv-grid-card">
-          <div className="wv-title">资料哭 · 快捷入口</div>
+          <div className="wv-title">U资料 · 快捷入口</div>
           <div className="wv-grid-btns">
             <span className="wv-grid-btn"><Upload size={15} />导入资料</span>
             <span className="wv-grid-btn"><Search size={15} />全局搜索</span>

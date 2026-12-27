@@ -55,7 +55,7 @@ export function PermissionsPage({ onBack }: { onBack: () => void }) {
 
   const openA11y = () => {
     const bridge = window as unknown as { ZlkPhone?: { openAccessibilitySettings?: () => void } }
-    try { bridge.ZlkPhone?.openAccessibilitySettings?.(); setMsg('已打开系统无障碍设置，选「资料哭 手机操控」开启') } catch { setMsg('请到系统设置 → 无障碍 → 资料哭 手机操控 开启') }
+    try { bridge.ZlkPhone?.openAccessibilitySettings?.(); setMsg('已打开系统无障碍设置，选「U资料 手机操控」开启') } catch { setMsg('请到系统设置 → 无障碍 → U资料 手机操控 开启') }
   }
   const openNotif = () => {
     const bridge = window as unknown as { ZlkPower?: { requestNotifications?: () => void } }
@@ -71,7 +71,7 @@ export function PermissionsPage({ onBack }: { onBack: () => void }) {
   const openExactAlarm = () => {
     const bridge = window as unknown as { ZlkPower?: ZlkPowerBridge }
     try { bridge.ZlkPower?.openExactAlarmSettings?.() } catch { /* 非安卓 */ }
-    setMsg('已打开系统「闹钟和提醒」设置，允许资料哭后返回')
+    setMsg('已打开系统「闹钟和提醒」设置，允许U资料后返回')
   }
 
   return <SubPage title="权限" section="permissions" onBack={onBack}>
@@ -79,12 +79,12 @@ export function PermissionsPage({ onBack }: { onBack: () => void }) {
       <div className="settings-row">
         <span className="settings-row-text">
           <b>{missing === 0 ? '全部已开启' : `${missing} 项需要处理`}</b>
-          <small>资料哭干活要一直开着的系统权限；写「没用到」的不算缺，打开那个功能时再开。</small>
+          <small>U资料干活要一直开着的系统权限；写「没用到」的不算缺，打开那个功能时再开。</small>
         </span>
       </div>
     </div>
 
-    <Group title="资料哭干活要用">
+    <Group title="U资料干活要用">
       <div className="settings-row">
         <span className="settings-row-text"><b>无障碍服务</b><small>看屏幕、点按，操作这台手机</small></span>
         <span className="settings-row-value">{perm.a11y ? '已开启' : '未开启'}</span>
@@ -113,7 +113,7 @@ export function PermissionsPage({ onBack }: { onBack: () => void }) {
         <span className="settings-row-value">{perm.exactAlarm ? '已开启' : '未开启'}</span>
         {!perm.exactAlarm && <button type="button" className="np-btn" onClick={openExactAlarm}>去开启</button>}
       </div>
-      <InfoRow label="通知使用权" sub="资料哭还没有接入通知监听服务，暂不需要开（开了也不会读取通知内容）" value="未接入" />
+      <InfoRow label="通知使用权" sub="U资料还没有接入通知监听服务，暂不需要开（开了也不会读取通知内容）" value="未接入" />
       <InfoRow label="电话" sub="AI 电话接打电话" value="没用到" />
       <InfoRow label="通讯录" sub="AI 电话认出来电是谁" value="没用到" />
     </Group>
@@ -161,7 +161,7 @@ export function PhoneOpsPage({ onBack }: { onBack: () => void }) {
       <div className="settings-row">
         <span className="settings-row-text">
           <b>手机操作：{perm.a11y && getNativePhoneBridge() ? '可用' : '需要处理'}</b>
-          <small>看屏幕、点按、滑动、打开 App 靠系统无障碍服务；在系统设置 → 无障碍 → 资料哭 手机操控 里开启。</small>
+          <small>看屏幕、点按、滑动、打开 App 靠系统无障碍服务；在系统设置 → 无障碍 → U资料 手机操控 里开启。</small>
         </span>
       </div>
     </div>
@@ -231,7 +231,7 @@ export function AdvancedPage({ onBack }: { onBack: () => void }) {
   return <SubPage title="高级" section="advanced" onBack={onBack}>
     <Group title="扩展">
       <InfoRow label="插件" value="未接入" sub="目前没有本机插件包，也还不能安装插件" />
-      <InfoRow label="运行环境" value="未接入" sub="资料哭目前没有内置脚本运行环境，不会处理文件或跑脚本" />
+      <InfoRow label="运行环境" value="未接入" sub="U资料目前没有内置脚本运行环境，不会处理文件或跑脚本" />
       <InfoRow label="允许脚本联网 / 清理工作区 / 重置运行环境 / Root 命令" value="未接入" sub="没有运行环境，这几项都还没有生效，先不摆开关" />
       <div className="settings-row settings-row-stack">
         <span className="settings-row-text"><b>环境变量</b><small>{a.envVars.length} 个 · 仅保存在本机，暂无脚本或插件读取</small></span>

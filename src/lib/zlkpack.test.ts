@@ -89,6 +89,6 @@ describe('.zlkpack 备份校验（R03）', () => {
   })
 
   it('备份文件名按日期生成', () => {
-    expect(backupFileName(new Date(2026, 11, 18))).toBe('资料哭备份-20261218.zlkpack')
+    expect(backupFileName(new Date(2026, 11, 18))).toBe('U资料备份-20261218.zlkpack')
   })
 })

@@ -1729,6 +1729,15 @@ function DocumentsShelf({ documents, shelves, mode, onMode, onOpen, onToggleStar
     setActiveCollection(shelf?.id ?? null)
     setActiveCourse('全部')
   }
+  // 资料集/选集弹层里的系统返回：先关选集弹层 → 再退回「全部资料」→ 再按一次才离开资料库
+  useEffect(() => {
+    const onBack = (event: Event) => {
+      if (pickerOpen) { event.preventDefault(); setPickerOpen(false); return }
+      if (activeCollection) { event.preventDefault(); setActiveCollection(null); setActiveCourse('全部') }
+    }
+    window.addEventListener('library-back', onBack)
+    return () => window.removeEventListener('library-back', onBack)
+  }, [pickerOpen, activeCollection])
   const runBatchTrash = async () => {
     const targets = visible.filter(document => picked.includes(document.id))
     if (!targets.length || batchBusy) return

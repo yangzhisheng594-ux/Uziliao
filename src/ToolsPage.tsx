@@ -302,7 +302,7 @@ export function ToolsPage() {
 
   const exportStudyCsv = async () => {
     try {
-      const result = await saveTextFile(`资料哭学习记录-${today}.csv`, studySessionsToCsv(sessions), 'text/csv;charset=utf-8')
+      const result = await saveTextFile(`U资料学习记录-${today}.csv`, studySessionsToCsv(sessions), 'text/csv;charset=utf-8')
       if (result === 'none') { fail('导出失败：当前环境不支持保存文件'); return }
       flash(result === 'export' ? '已生成学习记录 CSV，可选保存或分享' : '学习记录 CSV 已导出')
     } catch (err) {
@@ -338,7 +338,7 @@ export function ToolsPage() {
 
   const exportLedgerCsv = async () => {
     try {
-      const result = await saveTextFile(`资料哭记账-${today}.csv`, ledgerToCsv(ledger), 'text/csv;charset=utf-8')
+      const result = await saveTextFile(`U资料记账-${today}.csv`, ledgerToCsv(ledger), 'text/csv;charset=utf-8')
       if (result === 'none') { fail('导出失败：当前环境不支持保存文件'); return }
       flash(result === 'export' ? '已生成记账 CSV，可选保存或分享' : '记账 CSV 已导出')
     } catch (err) {

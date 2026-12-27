@@ -74,7 +74,7 @@ export function parseTimetableJson(text: string): TimetableImportResult {
   }
   const root = raw as Record<string, unknown>
   if (root.schema !== TIMETABLE_SCHEMA) {
-    return { ok: false, error: `不是资料哭课表文件（schema 应为 ${TIMETABLE_SCHEMA}）` }
+    return { ok: false, error: `不是U资料课表文件（schema 应为 ${TIMETABLE_SCHEMA}）` }
   }
   if (root.schemaVersion !== TIMETABLE_SCHEMA_VERSION) {
     const version = typeof root.schemaVersion === 'number' ? String(root.schemaVersion) : '缺失'

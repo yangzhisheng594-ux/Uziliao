@@ -1,6 +1,6 @@
 // 真题索引：内测阶段壳里不放试卷文件，只放"网盘链接索引"。
 // 内置一份打包进壳（src/data/index.builtin.json），启动拉远端覆盖本地缓存，拉不到就用内置/缓存。
-// 字段定义见 docs/资料哭-1.0.100-最终方案.md 第 6.1 节，字段名不许改。
+// 字段定义见 docs/U资料-1.0.100-最终方案.md 第 6.1 节，字段名不许改。
 
 import builtinRaw from '../data/index.builtin.json?raw'
 import { useEffect, useState } from 'react'

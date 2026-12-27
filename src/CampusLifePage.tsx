@@ -670,7 +670,7 @@ export function CampusLifePage() {
             </article>
           })}
         </div>}
-      <p className="life-foot">资料哭不登录图书馆账号、不抓座位图，也不自动预约；这里只是把约好的时间地点记在本机。</p>
+      <p className="life-foot">U资料不登录图书馆账号、不抓座位图，也不自动预约；这里只是把约好的时间地点记在本机。</p>
     </div>}
 
     {tab === 'kaoyan' && <div className="life-panel" role="tabpanel" data-life-panel="kaoyan">
@@ -727,7 +727,7 @@ export function CampusLifePage() {
             </div>
           </article>)}
         </div>}
-      <p className="life-foot">招生目录、报名时间和分数线以研招网及目标院校研究生院最新公告为准；资料哭只做本机倒计时和意向备忘。</p>
+      <p className="life-foot">招生目录、报名时间和分数线以研招网及目标院校研究生院最新公告为准；U资料只做本机倒计时和意向备忘。</p>
     </div>}
   </section>
 }

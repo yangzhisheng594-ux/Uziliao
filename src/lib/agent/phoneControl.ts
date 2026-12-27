@@ -1,7 +1,7 @@
 /**
  * 4.2 手机操控 P0：安卓无障碍读屏 + 手势的 JS 适配层（对应 Mika 的 phone_observe / phone_tap / phone_swipe / phone_back / phone_launch_app）。
  * 原生桥 `window.ZlkPhone` 由安卓 MainActivity 注册（PhoneA11yBridge.kt），桌面和浏览器没有这座桥。
- * 没有独立 UI 入口：Agent 直接调 phone_* 工具；无障碍开关只在系统设置 → 无障碍 → 资料哭 手机操控。
+ * 没有独立 UI 入口：Agent 直接调 phone_* 工具；无障碍开关只在系统设置 → 无障碍 → U资料 手机操控。
  * 这里只做：类型 + JSON 解析 + 元素编号缓存（phone_tap element → 取 bounds 中心点）；工具定义与文案在 tools.ts。
  */
 
@@ -34,7 +34,7 @@ export type PhonePort = {
 
 export const PHONE_UNSUPPORTED_TEXT = '当前设备不支持手机操控（只有安卓版 App 可用）'
 
-export const PHONE_ACCESSIBILITY_HINT = '手机无障碍没开：去手机「设置 → 无障碍 → 资料哭 手机操控」打开后再试'
+export const PHONE_ACCESSIBILITY_HINT = '手机无障碍没开：去手机「设置 → 无障碍 → U资料 手机操控」打开后再试'
 
 export function getNativePhoneBridge(): PhoneNative | undefined {
   if (typeof window === 'undefined') return undefined

@@ -1,4 +1,4 @@
-/** 4.3.0 语言与外观 / 备份与数据 / 关于资料哭 三页。 */
+/** 4.3.0 语言与外观 / 备份与数据 / 关于U资料 三页。 */
 import { useRef, useState } from 'react'
 import { askConfirm } from '../lib/uiConfirm'
 import { nativeBuildInfo } from '../lib/buildInfo'
@@ -10,7 +10,7 @@ import type { AccentId, AppearanceMode, BgBlur } from '../lib/agent/mikaSettings
 import { syncAvatarToNative } from '../lib/floatingBall'
 import { Banner, ChipsRow, Group, InfoRow, NavRow, SelectRow, SubPage, ToggleRow, useAgent } from './shared'
 
-const REPO_URL = 'https://github.com/yangzhisheng594-ux/ziliaoku'
+const REPO_URL = 'https://github.com/yangzhisheng594-ux/Uziliao'
 
 function openUrl(url: string): boolean {
   const bridge = (window as unknown as { ZlkOpenLink?: { open?: (u: string) => boolean } }).ZlkOpenLink
@@ -19,9 +19,9 @@ function openUrl(url: string): boolean {
 }
 
 const APPEARANCE_OPTIONS: { value: AppearanceMode; label: string; hint: string }[] = [
-  { value: 'system', label: '跟随系统', hint: '不接管资料哭主题，沿用「设置 → 外观主题」里选的主题' },
+  { value: 'system', label: '跟随系统', hint: '不接管U资料主题，沿用「设置 → 外观主题」里选的主题' },
   { value: 'light', label: '一直浅色', hint: '手机是深色也保持浅色' },
-  { value: 'dark', label: '一直深色', hint: '切到资料哭的夜间主题' },
+  { value: 'dark', label: '一直深色', hint: '切到U资料的夜间主题' },
 ]
 const BLUR_OPTIONS: { value: BgBlur; label: string }[] = [
   { value: 'off', label: '不模糊' },
@@ -71,7 +71,7 @@ export function AppearancePage({ onBack }: { onBack: () => void }) {
             {acc.label}
           </button>)}
         </div>
-        <small className="agent-opt-hint">{ACCENTS.find(x => x.id === a.accent)?.label} · 改的是资料哭全局强调色</small>
+        <small className="agent-opt-hint">{ACCENTS.find(x => x.id === a.accent)?.label} · 改的是U资料全局强调色</small>
       </div>
     </Group>
 
@@ -189,7 +189,7 @@ export function AboutPage({ onBack }: { onBack: () => void }) {
 
   const copyDiag = async () => {
     const text = [
-      `资料哭 ${version}`,
+      `U资料 ${version}`,
       `build: ${build ? `${build.versionName}` : 'web'}`,
       `UA: ${navigator.userAgent}`,
       `设置状态: 模型=${s.model.webSearch} 悬浮胶囊=${s.capsule.mode} MCP=${s.mcpServers.length} 技能=${s.skills.length} 记忆通道=${s.notifications.apps.length}`,
@@ -203,9 +203,9 @@ export function AboutPage({ onBack }: { onBack: () => void }) {
     } catch { setMsg('复制失败') }
   }
 
-  return <SubPage title="关于资料哭" section="about" onBack={onBack}>
+  return <SubPage title="关于U资料" section="about" onBack={onBack}>
     <Group>
-      <InfoRow label="资料哭" sub="你手机上的学习资料库与私人助理，替你把事办成" value={`版本 ${version}`} />
+      <InfoRow label="U资料" sub="你手机上的学习资料库与私人助理，替你把事办成" value={`版本 ${version}`} />
       <NavRow label="检查更新" onClick={() => setShowUpdate(true)} />
       <NavRow label="更新记录" value={showNotes ? '收起' : `${versions.length} 个版本`} onClick={() => setShowNotes(!showNotes)} />
       {showNotes && versions.map(v => <div key={v} className="settings-row settings-row-stack">
@@ -215,7 +215,7 @@ export function AboutPage({ onBack }: { onBack: () => void }) {
 
     <Group title="反馈问题">
       <NavRow label="去 GitHub 提问题" sub="报 Bug、提需求，能跟踪进度" onClick={() => { if (!openUrl(`${REPO_URL}/issues`)) setMsg('没有能打开链接的浏览器') }} />
-      <NavRow label="开源仓库" sub="yangzhisheng594-ux/ziliaoku" onClick={() => { if (!openUrl(REPO_URL)) setMsg('没有能打开链接的浏览器') }} />
+      <NavRow label="开源仓库" sub="yangzhisheng594-ux/Uziliao" onClick={() => { if (!openUrl(REPO_URL)) setMsg('没有能打开链接的浏览器') }} />
       <NavRow label="使用说明" sub="遇到问题先看仓库说明" onClick={() => { if (!openUrl(`${REPO_URL}#readme`)) setMsg('没有能打开链接的浏览器') }} />
     </Group>
 

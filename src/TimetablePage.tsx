@@ -175,7 +175,7 @@ export function TimetablePage({ documents, onOpenDocument, onOpenRecording, onIm
     }
   }, [blocks, persist, term, reportImportFailure])
 
-  // 课表 JSON（资料哭自己的格式）：导入合并进现有课表；导出整份课表 + 学期
+  // 课表 JSON（U资料自己的格式）：导入合并进现有课表；导出整份课表 + 学期
   const applyJsonText = useCallback((raw: string, sourceName?: string) => {
     const outcome = parseTimetableJson(raw)
     if (!outcome.ok) {
@@ -204,7 +204,7 @@ export function TimetablePage({ documents, onOpenDocument, onOpenRecording, onIm
   const exportJson = useCallback(async () => {
     try {
       const text = exportTimetableJson(blocks, term)
-      const result = await saveTextFile(`资料哭课表-${term.startDate || '未设开学日'}.json`, text, 'application/json;charset=utf-8')
+      const result = await saveTextFile(`U资料课表-${term.startDate || '未设开学日'}.json`, text, 'application/json;charset=utf-8')
       if (result === 'none') {
         reportImportFailure('导出失败：当前环境不支持保存文件。', [], '导出失败')
         return
@@ -223,7 +223,7 @@ export function TimetablePage({ documents, onOpenDocument, onOpenRecording, onIm
       return
     }
     try {
-      const result = await saveTextFile(`资料哭课表-${term.startDate || '未设开学日'}.ics`, outcome.text, 'text/calendar;charset=utf-8')
+      const result = await saveTextFile(`U资料课表-${term.startDate || '未设开学日'}.ics`, outcome.text, 'text/calendar;charset=utf-8')
       if (result === 'none') {
         reportImportFailure('导出失败：当前环境不支持保存文件。', [], '导出失败')
         return
@@ -257,7 +257,7 @@ export function TimetablePage({ documents, onOpenDocument, onOpenRecording, onIm
 
   const downloadTableTemplate = useCallback(async () => {
     try {
-      const result = await saveTextFile('资料哭课表导入模板.csv', courseTableTemplateCsv(), 'text/csv;charset=utf-8')
+      const result = await saveTextFile('U资料课表导入模板.csv', courseTableTemplateCsv(), 'text/csv;charset=utf-8')
       if (result === 'none') {
         reportImportFailure('导出失败：当前环境不支持保存文件。', [], '导出失败')
         return
@@ -854,7 +854,7 @@ export function TimetablePage({ documents, onOpenDocument, onOpenRecording, onIm
         <div className="tt-json-box">
           <div>
             <b>课表 JSON</b>
-            <small>资料哭自己的格式，可备份、换机、发给同学</small>
+            <small>U资料自己的格式，可备份、换机、发给同学</small>
           </div>
           <div className="tt-json-actions">
             <button type="button" className="button button-secondary" data-tt-export-ics onClick={() => void exportIcs()}><Download size={15} />导出 ICS</button>

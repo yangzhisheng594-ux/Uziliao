@@ -291,12 +291,12 @@ export type PinResult = { ok: boolean; message: string }
 export function requestPinWidget(kind: WidgetKind): PinResult {
   const bridge = getBridge()
   if (!bridge?.pin) {
-    return { ok: false, message: '当前环境没有原生小组件桥（需在安卓 APP 内使用）。安卓手机也可长按桌面空白处 →「窗口小工具 / 小组件」→ 找到资料哭对应卡片拖入桌面。' }
+    return { ok: false, message: '当前环境没有原生小组件桥（需在安卓 APP 内使用）。安卓手机也可长按桌面空白处 →「窗口小工具 / 小组件」→ 找到U资料对应卡片拖入桌面。' }
   }
   let supported = true
   try { supported = bridge.canPin ? bridge.canPin() : true } catch { supported = true }
   if (!supported) {
-    return { ok: false, message: '当前系统启动器不支持一键固定小组件，请长按桌面空白处手动添加资料哭小组件。' }
+    return { ok: false, message: '当前系统启动器不支持一键固定小组件，请长按桌面空白处手动添加U资料小组件。' }
   }
   try {
     const ok = bridge.pin(kind)

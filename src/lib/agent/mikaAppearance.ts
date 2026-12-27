@@ -1,5 +1,5 @@
 /**
- * 4.3.0「语言与外观」真生效：外观三态 → 资料哭主题（夜间/纯白），强调色 → --wr-accent 系列，
+ * 4.3.0「语言与外观」真生效：外观三态 → U资料主题（夜间/纯白），强调色 → --wr-accent 系列，
  * 背景图/模糊/遮罩/Logo 交给 Agent 页渲染（不走全局，避免动到别的页面）。
  * 跟随系统模式下不接管主题，保留「我 → 设置 → 外观主题」的用户选择。
  */
@@ -42,7 +42,7 @@ export function applyAccent(accent: AccentId): void {
 export function applyAppearanceMode(mode: AppearanceMode): void {
   if (mode === 'dark') applyTheme('night')
   else if (mode === 'light') applyTheme('default')
-  // system：不接管，沿用资料哭自己的外观主题
+  // system：不接管，沿用U资料自己的外观主题
 }
 
 export function applyMikaAppearance(appearance: MikaSettings['appearance']): void {

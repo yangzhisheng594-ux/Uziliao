@@ -232,7 +232,7 @@ export async function createZlkpack(appVersion: string, onProgress?: (progress: 
 function parseManifest(raw: unknown): ZlkpackManifest {
   if (!raw || typeof raw !== 'object') throw new Error('备份包缺少 manifest.json')
   const manifest = raw as Partial<ZlkpackManifest>
-  if (manifest.format !== ZLKPACK_FORMAT) throw new Error('这不是资料哭备份包（format 不对）')
+  if (manifest.format !== ZLKPACK_FORMAT) throw new Error('这不是U资料备份包（format 不对）')
   if (manifest.version !== ZLKPACK_VERSION) throw new Error(`备份包版本不支持：${String(manifest.version)}`)
   if (!Array.isArray(manifest.files)) throw new Error('备份包 manifest 缺少文件清单')
   if (manifest.files.length > MAX_ARCHIVE_FILES) throw new Error('备份包文件数量超过上限，已拒绝')
@@ -660,7 +660,7 @@ export function backupFileName(date = new Date()): string {
   const y = date.getFullYear()
   const m = String(date.getMonth() + 1).padStart(2, '0')
   const d = String(date.getDate()).padStart(2, '0')
-  return `资料哭备份-${y}${m}${d}.zlkpack`
+  return `U资料备份-${y}${m}${d}.zlkpack`
 }
 
 /** 浏览器/安卓 WebView 下载备份包；安卓优先走现有 LibraryImport 导出桥。 */

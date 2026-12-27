@@ -61,7 +61,7 @@ export function PkgGate({ pkg, onDone, onClose }: { pkg: PkgKey; onDone: () => v
       setPhase('done')
       onDone()
     } catch {
-      setPhase('error'); setError('包下好了，但引擎没起来；重启一下资料哭再试')
+      setPhase('error'); setError('包下好了，但引擎没起来；重启一下U资料再试')
     }
   }
 

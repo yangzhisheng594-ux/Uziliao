@@ -1,6 +1,14 @@
 # U资料 版本记录
 
-版本号规则：`主.次.修订`；Android `versionCode = 主×1000 + 次×100 + 修订`（0.1.0 → 100，0.1.1 → 101）。
+版本号规则：`主.次.修订`；Android `versionCode = 主×1000 + 次×100 + 修订`（0.1.0 → 100，0.1.1 → 101，0.1.2 → 102）。
+
+## 0.1.2 — 2026-12-28
+
+### Bug 修复
+
+- 点「开始录音」闪一下又退回录音页（顶部报「麦克风未允许」）：安卓清单补上 WebView 录音必需的 `MODIFY_AUDIO_SETTINGS` 权限；Chromium 缺这条会报 “Requires MODIFY_AUDIO_SETTINGS and RECORD_AUDIO. No audio device will be available for recording”，导致 `getUserMedia` 立即失败。
+- 纯音频兜底路径改为先拿到麦克风并启动 MediaRecorder 再切到录音中界面；启动失败不再先闪一下录音界面。
+- 新增回归测试 `src/lib/androidAudioPermission.test.ts`，锁住清单里的录音权限声明。
 
 ## 0.1.1 — 2026-12-28
 

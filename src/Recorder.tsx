@@ -1120,6 +1120,28 @@ export function Recorder({ initialOpenId, onInitialOpen, onDataChanged, active =
       audioOnlyRef.current = true
       setHint('语音识别没起来，本轮只存录音')
     }
+    // 纯音频兜底：先拿到麦克风并启动录制，再切到录音中界面。
+    // 以前先进录音中再 getUserMedia，权限/设备失败时界面会闪一下又退回录音页。
+    if (audioOnlyRef.current) {
+      if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') { setHint('这台设备录不了音，只能留文稿'); return }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+        streamRef.current = stream
+        chunksRef.current = []
+        const recorder = new MediaRecorder(stream)
+        recorder.ondataavailable = event => { if (event.data.size) chunksRef.current.push(event.data) }
+        recorder.onstop = () => {
+          const blob = chunksRef.current.length ? new Blob(chunksRef.current, { type: recorder.mimeType || 'audio/webm' }) : undefined
+          saveRecording(blob)
+        }
+        recorder.start(1000)
+        recorderRef.current = recorder
+      } catch (cause) {
+        // 纯录音路径连麦克风都拿不到：既没文稿也没音频，别留一条空录音在列表里
+        if (isMicBlocked(cause)) { abortStart('', false); setError('麦克风未允许：设置 → 应用 → U资料 → 权限 → 麦克风') } else abortStart(describeMicError(cause), true)
+        return
+      }
+    }
     recordingRef.current = true
     setRecording(true)
     setPaused(false)
@@ -1128,24 +1150,6 @@ export function Recorder({ initialOpenId, onInitialOpen, onDataChanged, active =
     if (!audioOnlyRef.current) {
       // 本机离线引擎一边识别一边录 m4a；只有退回系统识别时才有「不保存音频」这个限制
       setHint(nativeAsrCanPause() ? '' : '系统语音识别这一轮不保存音频')
-      return
-    }
-    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') { setHint('这台设备录不了音，只能留文稿'); return }
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-      streamRef.current = stream
-      chunksRef.current = []
-      const recorder = new MediaRecorder(stream)
-      recorder.ondataavailable = event => { if (event.data.size) chunksRef.current.push(event.data) }
-      recorder.onstop = () => {
-        const blob = chunksRef.current.length ? new Blob(chunksRef.current, { type: recorder.mimeType || 'audio/webm' }) : undefined
-        saveRecording(blob)
-      }
-      recorder.start(1000)
-      recorderRef.current = recorder
-    } catch (cause) {
-      // 纯录音路径连麦克风都拿不到：既没文稿也没音频，别留一条空录音在列表里
-      if (isMicBlocked(cause)) { abortStart('', false); setError('麦克风未允许：设置 → 应用 → U资料 → 权限 → 麦克风') } else abortStart(describeMicError(cause), true)
     }
   }
 

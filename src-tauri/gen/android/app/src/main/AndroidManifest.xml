@@ -9,6 +9,9 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- 手机版课堂录音：录音 + 系统语音识别都依赖麦克风 -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- WebView 兜底录音（离线模型没装时的 MediaRecorder）走 Chromium 音频采集，缺这条会报
+         requires MODIFY_AUDIO_SETTINGS and RECORD_AUDIO，点开始录音闪一下又退回录音页 -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- 所有文件访问权限：开了之后能像 WPS 那样直接列出手机里的全部文档，不用每次走系统选择器。
          只在用户于设置里手动开启后生效；不开则退回系统选择器，功能不受影响。 -->
     <uses-permission

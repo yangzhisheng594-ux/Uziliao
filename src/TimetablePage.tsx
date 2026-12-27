@@ -648,7 +648,11 @@ export function TimetablePage({ documents, onOpenDocument, onOpenRecording, onIm
     const panelSpot = interactive ? preview : null
     return <>
       <div className="tt-days">
-        <div className="tt-days-corner" />
+        <div className="tt-days-corner" aria-label={`第 ${week} 周`}>
+          <span>第</span>
+          <b>{week}</b>
+          <span>周</span>
+        </div>
         {WEEKDAY_LABELS.map((label, index) => {
           const isToday = currentWeek === week && today === index + 1
           const isPicked = interactive && pickedWeekday === index + 1

@@ -1,6 +1,6 @@
 [package]
 name = "udata-student"
-version = "0.1.5"
+version = "0.1.6"
 description = "U资料 - 学生课程学习应用"
 authors = ["yangzhisheng594-ux <yangzhisheng594@gmail.com>"]
 license = "MIT"

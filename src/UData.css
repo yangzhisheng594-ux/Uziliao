@@ -118,17 +118,18 @@ body,
   }
 }
 
-/* 录音页验收项：待机/录音中固定白底，开始录音按钮固定红色（不受阅读主题的砖红/深色影响） */
+/* 录音页：待机/录音中固定白底；开始录音按钮跟随主题蓝（--wr-accent），不再固定红色（2026-12-28 用户确认） */
 .recorder-page,
 .recorder-page.is-live {
   background: var(--c-fff);
 }
 
 .recorder-page .live-start {
-  background: var(--c-e5484d);
+  background: var(--wr-accent);
   color: var(--c-fff);
 }
 
 .recorder-page .live-start:hover {
-  background: var(--c-d94a4a);
+  background: var(--wr-accent);
+  filter: brightness(.94);
 }

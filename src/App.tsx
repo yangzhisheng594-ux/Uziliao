@@ -61,6 +61,7 @@ import { ProfilePage } from './ProfilePage'
 import { Recorder } from './Recorder'
 import { ConfirmHost } from './components/ConfirmHost'
 import { askConfirm } from './lib/uiConfirm'
+import { exitGuardActive, runExitGuards } from './lib/exitGuard'
 import { SearchPage } from './SearchPage'
 import { CalendarPage } from './CalendarPage'
 import { FitnessPage } from './FitnessPage'
@@ -211,6 +212,26 @@ function App() {
   const [page, updatePage] = useState<Page>('timetable')
   const [geek, setGeek] = useState<GeekConfig>(() => applyStoredGeekAppearance())
   useEffect(() => subscribeGeekConfig(setGeek), [])
+  // 主窗口关闭：Rust 先拦下 CloseRequested 并发 app-close-requested，这里负责落盘与确认，
+  // 确认后调 confirm_close 才真正退出；录音中要先落草稿（下次打开自动找回）再弹确认。
+  useEffect(() => {
+    if (!('__TAURI_INTERNALS__' in window)) return
+    let disposed = false
+    let unlisten: (() => void) | undefined
+    void import('@tauri-apps/api/event').then(({ listen }) => listen('app-close-requested', async () => {
+      const recording = exitGuardActive()
+      await runExitGuards()
+      if (recording) {
+        const leave = await askConfirm('正在录音', '现在退出会结束录音，已录内容会保存为草稿，下次打开自动找回。确定退出吗？', '退出')
+        if (!leave) {
+          try { await invoke('cancel_close') } catch { /* 旧壳没有这条命令就算了 */ }
+          return
+        }
+      }
+      try { await invoke('confirm_close') } catch { /* 旧壳没有这条命令时忽略 */ }
+    })).then(stop => { if (disposed) stop(); else unlisten = stop }).catch(() => undefined)
+    return () => { disposed = true; unlisten?.() }
+  }, [])
   const visibleNavItems = navItems
   // 移动端只保留四个最高频入口，资料库与真题在「资料」页内分区切换。
   const bottomModules = useMemo(() => (['timetable', 'home', 'record', 'settings'] as ModuleId[]).map(id => MODULE_BY_ID[id]), [])

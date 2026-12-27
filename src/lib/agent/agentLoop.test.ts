@@ -221,3 +221,85 @@ describe('agentLoop（3.5 Agent 多轮工具循环安全与韧性）', () => {
     expect(items).toHaveLength(1)
   })
 })
+
+describe('agentLoop 工具消息回填（tool_calls 与 tool 消息必须一一对应，否则下一轮请求 400）', () => {
+  type WireMessage = { role: string; tool_call_id?: string; content?: string; tool_calls?: { id: string }[] }
+  const answeredIds = (messages: WireMessage[]) => new Set(messages.filter(m => m.role === 'tool' && m.tool_call_id).map(m => m.tool_call_id as string))
+  const requestMessages = (mockFn: unknown, callIndex: number) =>
+    (mockFn as { mock: { calls: unknown[][] } }).mock.calls[callIndex][0] as WireMessage[]
+
+  it('单轮超过 8 个工具调用：第 9 个起回填「未执行」，下一轮请求里每个 tool_call 都有 tool 消息', async () => {
+    const ctx = makeCtx()
+    const gate = new ApprovalGate()
+    const nineCalls: ModelReply = {
+      content: '',
+      toolCalls: Array.from({ length: 9 }, (_, i) => ({ id: `t${i + 1}`, name: 'list_todos', arguments: JSON.stringify({ limit: i + 1 }) })),
+    }
+    const mockModel: ModelRequestFn = vi.fn()
+      .mockResolvedValueOnce(nineCalls)
+      .mockResolvedValueOnce(textReply('看完了'))
+    const result = await runAgentTurn({ userText: '看看待办', history: [], ctx, gate, requestModel: mockModel, approve: async () => 'once' })
+    expect(result.stopReason).toBe('completed')
+
+    const secondRequest = (mockModel as unknown as { mock: { calls: unknown[][] } }).mock.calls[1][0] as WireMessage[]
+    const assistant = secondRequest.find(m => m.role === 'assistant' && m.tool_calls?.length === 9)
+    expect(assistant).toBeTruthy()
+    const answered = answeredIds(secondRequest)
+    for (const item of assistant!.tool_calls!) expect(answered.has(item.id)).toBe(true)
+    expect(secondRequest.find(m => m.tool_call_id === 't9')?.content).toContain('未执行')
+  })
+
+  it('循环守卫在一条 assistant 的第 1 个调用就叫停：同条里剩下的 tool_calls 也回填，收尾请求不悬空', async () => {
+    const ctx = makeCtx()
+    const gate = new ApprovalGate()
+    // 第 3 次同签名调用先提醒，第 4 次叫停：第 4 步故意一次回两个调用
+    const model = vi.fn()
+    for (let i = 0; i < 3; i += 1) model.mockResolvedValueOnce(call(`r${i + 1}`, 'list_todos', {}))
+    model.mockResolvedValueOnce({
+      content: '',
+      toolCalls: [
+        { id: 'g1', name: 'list_todos', arguments: '{}' },
+        { id: 'g2', name: 'add_todo', arguments: '{"title":"不该执行"}' },
+      ] as ModelReply['toolCalls'],
+    })
+    model.mockResolvedValueOnce(textReply('已总结'))
+
+    const result = await runAgentTurn({ userText: '一直看', history: [], ctx, gate, requestModel: model as unknown as ModelRequestFn, approve: async () => 'once' })
+    expect(result.stopReason).toBe('loop_guard')
+    const closeoutRequest = requestMessages(model, model.mock.calls.length - 1)
+    const assistant = closeoutRequest.find(m => m.role === 'assistant' && m.tool_calls?.some(item => item.id === 'g1'))
+    expect(assistant?.tool_calls?.map(item => item.id)).toEqual(['g1', 'g2'])
+    const answered = answeredIds(closeoutRequest)
+    expect(answered.has('g1')).toBe(true)
+    expect(answered.has('g2')).toBe(true)
+    expect(closeoutRequest.find(m => m.tool_call_id === 'g2')?.content).toContain('未执行')
+    expect(ctx.todos.list()).toHaveLength(0)
+  })
+
+  it('等待审批期间取消：已发出的 tool_calls 全部回填「未执行」', async () => {
+    const ctx = makeCtx()
+    const gate = new ApprovalGate()
+    const mockModel: ModelRequestFn = vi.fn().mockResolvedValueOnce({
+      content: '',
+      toolCalls: [
+        { id: 'w1', name: 'add_todo', arguments: '{"title":"等确认的写入"}' },
+        { id: 'w2', name: 'list_todos', arguments: '{}' },
+      ],
+    })
+    let approveSettledLater!: (decision: 'once') => void
+    const hangingApprove = vi.fn(() => new Promise<'once'>(resolve => { approveSettledLater = resolve }))
+    const pending = runAgentTurn({ userText: '加待办', history: [], ctx, gate, requestModel: mockModel, approve: hangingApprove })
+    await new Promise(r => setTimeout(r, 10))
+    gate.cancel()
+    const result = await pending
+
+    expect(result.stopReason).toBe('cancelled')
+    const assistant = result.newMessages.find(m => m.role === 'assistant' && m.tool_calls?.length === 2) as WireMessage | undefined
+    expect(assistant).toBeTruthy()
+    const answered = answeredIds(result.newMessages as WireMessage[])
+    for (const item of assistant!.tool_calls!) expect(answered.has(item.id)).toBe(true)
+    expect((result.newMessages as WireMessage[]).find(m => m.tool_call_id === 'w2')?.content).toContain('未执行')
+    expect(ctx.todos.list()).toHaveLength(0)
+    approveSettledLater('once')
+  })
+})

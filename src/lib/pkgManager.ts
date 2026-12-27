@@ -128,6 +128,11 @@ export async function downloadPackage(
   const manifest = await loadManifest(false, key)
   const entry = manifest?.packages?.[key]
   if (!entry) return { ok: false, error: '清单没拉到，检查网络后再试' }
+  // 没有校验值就不下：下载完要落位成可执行文件并被启动，必须能逐字节核对内容
+  const expected = (entry.sha256 ?? '').trim().toLowerCase()
+  if (!/^[0-9a-f]{64}$/.test(expected)) {
+    return { ok: false, error: '清单缺少包校验值，为安全起见已停止下载（请更新应用后再试）' }
+  }
   const target = await packagePath(key)
   const part = `${target}.part`
   let lastReceived = 0
@@ -152,7 +157,8 @@ export async function downloadPackage(
   await sample()
   try {
     // GitHub release 资产没有 CORS 头，WebView fetch 必被拦；交给 Rust 里的系统 curl。
-    const ok = await invoke<boolean>('rain_download_package', { key, urls: entry.urls, size: entry.size })
+    // sha256 一起传过去：Rust 在 .part 落位成 exe 之前核对内容，大小相等不再算通过
+    const ok = await invoke<boolean>('rain_download_package', { key, urls: entry.urls, size: entry.size, sha256: expected })
     if (!ok) return { ok: false, error: '所有下载源都连不上，先去网盘下吧' }
     const info = await stat(target).catch(() => null)
     if (entry.size > 0 && info?.size !== entry.size) {

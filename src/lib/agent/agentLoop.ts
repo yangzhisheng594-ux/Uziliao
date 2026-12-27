@@ -276,8 +276,21 @@ export async function runAgentTurn(params: RunAgentTurnParams): Promise<AgentTur
         return finish('completed', finalText, step)
       }
 
+      // 这条 assistant 消息里发出的 tool_calls 必须每一个都有对应的 tool 消息回填，
+      // 否则下一轮请求（或收尾总结）会被 OpenAI 兼容网关直接 400。
+      const pending: ToolCall[] = [...toolCalls]
+      const settlePending = (reason: string) => {
+        for (const call of pending) messages.push({ role: 'tool', tool_call_id: call.id, content: reason })
+        pending.length = 0
+      }
+      const markAnswered = (id: string) => {
+        const index = pending.findIndex(item => item.id === id)
+        if (index >= 0) pending.splice(index, 1)
+      }
+
       for (const call of toolCalls.slice(0, 8)) {
         if (!params.gate.isEpochValid(epoch) || params.signal?.aborted) {
+          settlePending('未执行：任务已取消')
           return finish('cancelled', '已取消本次任务，未执行的操作都停了。', step)
         }
         const def = getAgentTool(call.function.name)
@@ -286,6 +299,7 @@ export async function runAgentTurn(params: RunAgentTurnParams): Promise<AgentTur
           loopGuardTriggered = true
           params.onEvent?.({ type: 'notice', text: '检测到模型连续重复调用同一工具，已叫停循环并转入总结' })
           messages.push({ role: 'tool', tool_call_id: call.id, content: '已中止：检测到工具调用陷入循环，不再执行。' })
+          markAnswered(call.id)
           break
         }
 
@@ -334,6 +348,7 @@ export async function runAgentTurn(params: RunAgentTurnParams): Promise<AgentTur
                 }
                 // Mika RunGate 教训：挂起审批期间用户可能取消/开了新任务，返回后第一件事是校验 epoch
                 if (!params.gate.isEpochValid(epoch) || params.signal?.aborted) {
+                  settlePending('未执行：任务已取消')
                   return finish('cancelled', '任务已取消，刚才等待确认的修改没有执行。', step)
                 }
                 allowed = params.gate.applyDecision({ toolName: def.name, risk: def.risk }, decision).allowed
@@ -343,6 +358,7 @@ export async function runAgentTurn(params: RunAgentTurnParams): Promise<AgentTur
                 outcome = { ok: false, content: '用户拒绝了这次操作（未执行任何写入）。请如实告诉用户该操作被取消，并询问是否改用别的方式。' }
               } else {
                 if (!params.gate.isEpochValid(epoch)) {
+                  settlePending('未执行：任务已取消')
                   return finish('cancelled', '任务已取消，刚才的操作没有执行。', step)
                 }
                 outcome = await executeAgentTool(def.name, parsed.value, params.ctx)
@@ -374,11 +390,16 @@ export async function runAgentTurn(params: RunAgentTurnParams): Promise<AgentTur
           : outcome.content
 
         messages.push({ role: 'tool', tool_call_id: call.id, content: truncateResult(toolContent) })
+        markAnswered(call.id)
       }
 
       if (loopGuardTriggered) {
+        // 被循环守卫叫停时，这条 assistant 里剩下的 tool_calls 也要回填，否则收尾请求会 400
+        settlePending('未执行：检测到工具调用陷入循环，已叫停，不再执行。')
         return await closeout(step, '刚才工具调用出现重复循环已自动停止，请换个问法试试。', 'loop_guard')
       }
+      // 单轮最多执行 8 个：被裁掉的第 9 个起也要回填「未执行」，否则下一轮请求对不上 tool_calls
+      settlePending('未执行：单轮最多执行 8 个工具调用，其余调用已跳过。')
     }
 
     // 达到最大步数：走 closeout 让模型收尾（学 Mika StopRules 的 closeout 思路）

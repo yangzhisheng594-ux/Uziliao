@@ -36,6 +36,8 @@ export function PkgGate({ pkg, onDone, onClose }: { pkg: PkgKey; onDone: () => v
   }, [pkg])
 
   const close = () => {
+    // 正在启用引擎时不让关：包已下完验过哈希，这时退出只会让人以为白下了
+    if (phase === 'activating') return
     // 用户眼里的「关掉」就是「不要下了」：弹窗没了下载还在跑，下次打开又起一个，会把文件写坏
     if (running.current) { running.current = false; void cancelPackageDownload() }
     onClose()
@@ -66,9 +68,9 @@ export function PkgGate({ pkg, onDone, onClose }: { pkg: PkgKey; onDone: () => v
   }
 
   return <div className="pkg-gate-layer" role="dialog" aria-modal="true" aria-label="下载引擎包">
-    <button type="button" className="pkg-gate-mask" aria-label="关闭" onClick={close} />
+    <button type="button" className="pkg-gate-mask" aria-label="关闭" disabled={phase === 'activating'} onClick={close} />
     <section className="pkg-gate-card">
-      <button type="button" className="pkg-gate-close" aria-label="关闭" onClick={close}><X size={18} /></button>
+      <button type="button" className="pkg-gate-close" aria-label="关闭" disabled={phase === 'activating'} onClick={close}><X size={18} /></button>
       <span className="pkg-gate-icon"><DownloadCloud size={26} /></span>
       <b>需要{pkg === 'asr' ? '语音包' : 'OCR 包'}（{sizeText}）</b>
       {(phase === 'downloading' || phase === 'activating') && <div className="pkg-gate-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
@@ -86,7 +88,7 @@ export function PkgGate({ pkg, onDone, onClose }: { pkg: PkgKey; onDone: () => v
             <button type="button" className="button button-secondary" onClick={close}>以后再说</button>
           </>}
       </div>}
-      <small className="pkg-gate-hint">关掉会保留进度</small>
+      <small className="pkg-gate-hint">{phase === 'downloading' ? '关闭将取消下载，已下部分会保留，下次可续传' : phase === 'activating' ? '正在启用引擎，请稍候' : '下载完成后自动启用'}</small>
     </section>
   </div>
 }

@@ -19,6 +19,8 @@ tauri-build = { version = "2.7.4", features = [] }
 [dependencies]
 serde_json = "1.0"
 serde = { version = "1.0", features = ["derive"] }
+# 按需包下载后校验 SHA-256：清单里的 sha256 必须逐字节核对过才能落位成 exe
+sha2 = "0.10"
 log = "0.4"
 tauri = { version = "2.12.5", features = [] }
 tauri-plugin-log = "2"

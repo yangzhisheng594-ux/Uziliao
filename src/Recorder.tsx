@@ -25,6 +25,7 @@ import {
 import { parseTranscriptLines } from './lib/transcript'
 import { PkgGate } from './components/PkgGate'
 import { copyWithStamp, stripTimestamps } from './lib/recorderPrefs'
+import { registerExitGuard } from './lib/exitGuard'
 import { hasRecordableContent, modelDownloadError } from './lib/recorderGuard'
 import { readText, writeText } from './lib/safeStorage'
 import {
@@ -928,6 +929,31 @@ export function Recorder({ initialOpenId, onInitialOpen, onDataChanged, active =
     }, 200)
     return () => window.clearInterval(timer)
   }, [recording, paused])
+
+  /** 立刻把当前录音落一次草稿（关窗/退出前用）：不等 20 秒定时器，文字和音频都写。 */
+  const flushDraft = useCallback(async () => {
+    if (!recordingRef.current) return
+    try {
+      const chunks = chunksRef.current
+      const now = Date.now()
+      // 音频整份重写会卡，但退出前就这一次：必须带上，否则最多丢 60 秒音频
+      if (chunks.length) {
+        draftBlobRef.current = new Blob(chunks, { type: recorderRef.current?.mimeType || mimeRef.current || 'audio/webm' })
+        lastDraftAudioAtRef.current = now
+      }
+      const entry: RecordingDraft = {
+        id: `draft-${startedAt.current}`, mode: modeRef.current, startedAt: startedAt.current, elapsedMs: Math.max(0, elapsedRef.current), savedAt: now,
+        marks: marksRef.current,
+        lines: linesRef.current.map(line => ({ speaker: line.speaker, text: line.text, offsetMs: line.offsetMs, endMs: line.endMs })),
+        blob: draftBlobRef.current,
+      }
+      lastDraftSigRef.current = ''
+      await put('recorder-drafts', entry)
+    } catch { /* 草稿写失败不能拦住退出 */ }
+  }, [])
+
+  // 主窗口关闭前：Rust 发 app-close-requested → App 调 runExitGuards，录音中先落草稿再弹确认
+  useEffect(() => registerExitGuard({ active: () => recordingRef.current, flush: flushDraft }), [flushDraft])
 
   // 录音中定期落草稿：正常结束时删掉；只有崩溃/断电/强杀它才会留下来
   useEffect(() => {

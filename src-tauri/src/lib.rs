@@ -1,4 +1,4 @@
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 #[cfg(target_os = "windows")]
 use tauri_plugin_shell::process::CommandChild;
 
@@ -59,11 +59,34 @@ mod sidecars {
         })
     }
 
-    /// 从一行 JSON 里取一个整数字段（引擎的状态接口都是扁平的小对象，不值得引入解析库）
-    fn json_u32(text: &str, key: &str) -> Option<u32> {
-        let start = text.find(&format!("\"{key}\""))? + key.len() + 2;
-        let rest = text[start..].trim_start().strip_prefix(':')?.trim_start();
-        rest.chars().take_while(char::is_ascii_digit).collect::<String>().parse().ok()
+    /// 查一个 PID 的映像文件名（小写，不含目录）。查不到或没权限返回 None。
+    ///
+    /// /status 端口固定且不带认证，响应体里的 pid 不能直接信任：结束进程前必须确认
+    /// 目标确实是我们自己的引擎（asr-connector.exe 等），否则同机任意进程都能借刀杀人。
+    fn process_image_name(pid: u32) -> Option<String> {
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn OpenProcess(access: u32, inherit: i32, pid: u32) -> *mut c_void;
+            fn QueryFullProcessImageNameW(handle: *mut c_void, flags: u32, name: *mut u16, size: *mut u32) -> i32;
+            fn CloseHandle(handle: *mut c_void) -> i32;
+        }
+        const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
+        let mut buffer = [0u16; 1024];
+        let mut size = buffer.len() as u32;
+        // SAFETY: 只查询映像路径，缓冲区是本栈上的定长数组，句柄用完即关
+        unsafe {
+            let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            if handle.is_null() {
+                return None;
+            }
+            let ok = QueryFullProcessImageNameW(handle, 0, buffer.as_mut_ptr(), &mut size) != 0;
+            CloseHandle(handle);
+            if !ok || size == 0 {
+                return None;
+            }
+            let full = String::from_utf16_lossy(&buffer[..size as usize]);
+            full.rsplit(['\\', '/']).next().map(|name| name.to_ascii_lowercase())
+        }
     }
 
     fn process_alive(pid: u32) -> bool {
@@ -121,18 +144,28 @@ mod sidecars {
         let Some(body) = http(port, "GET", status_path) else {
             return;
         };
-        if !body.contains("\"instance\"") {
+        // 用真正的 JSON 解析，不再拿子串找数字：畸形/伪造响应不能误导我们读出不存在的 pid
+        let status = serde_json::from_str::<serde_json::Value>(&body).ok();
+        if status.as_ref().and_then(|value| value.get("instance")).is_none() {
             eprintln!("[sidecar] 端口 {port} 上有不带实例号的旧引擎，按映像名结束");
             kill_by_name(legacy_names);
         } else {
-            let owner = json_u32(&body, "owner").unwrap_or(0);
-            if owner != 0 && process_alive(owner) {
+            let status = status.unwrap_or(serde_json::Value::Null);
+            let owner = status.get("owner").and_then(|value| value.as_u64()).unwrap_or(0);
+            if owner != 0 && process_alive(owner as u32) {
                 eprintln!("[sidecar] 端口 {port} 上的引擎属于另一个还在运行的主程序（pid {owner}），保留");
                 return;
             }
-            if let Some(pid) = json_u32(&body, "pid") {
-                eprintln!("[sidecar] 端口 {port} 上的引擎是残留实例（主程序已退出），结束 pid {pid}");
-                kill_tree(pid);
+            if let Some(pid) = status.get("pid").and_then(|value| value.as_u64()).map(|value| value as u32) {
+                let image = process_image_name(pid);
+                let is_engine = image.as_deref().is_some_and(|name| legacy_names.iter().any(|expected| expected.eq_ignore_ascii_case(name)));
+                if is_engine {
+                    eprintln!("[sidecar] 端口 {port} 上的引擎是残留实例（主程序已退出），结束 pid {pid}");
+                    kill_tree(pid);
+                } else {
+                    eprintln!("[sidecar] 端口 {port} 的 /status 报了 pid {pid}（映像 {image:?}），不是本引擎，按映像名结束");
+                    kill_by_name(legacy_names);
+                }
             } else {
                 kill_by_name(legacy_names);
             }
@@ -461,12 +494,29 @@ fn rain_cancel_download() -> bool {
 #[tauri::command]
 fn rain_cancel_download() -> bool { false }
 
+/// 流式计算文件 SHA-256（小写十六进制）。几百 MB 的包也只占 1MB 缓冲区。
+#[cfg(target_os = "windows")]
+fn sha256_file(path: &std::path::Path) -> Result<String, String> {
+  use sha2::{Digest, Sha256};
+  use std::io::Read;
+  let mut file = std::fs::File::open(path).map_err(|error| format!("打开文件失败：{error}"))?;
+  let mut hasher = Sha256::new();
+  let mut buffer = vec![0u8; 1024 * 1024];
+  loop {
+    let read = file.read(&mut buffer).map_err(|error| format!("读取文件失败：{error}"))?;
+    if read == 0 { break; }
+    hasher.update(&buffer[..read]);
+  }
+  Ok(hasher.finalize().iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
 /// 桌面端按需包下载：走系统 curl，绕开 WebView 的 CORS。
 /// GitHub release 资产不返回 Access-Control-Allow-Origin，前端 fetch 必失败；
 /// curl 从系统层下载，支持多源、断点续传，前端轮询 `.part` 大小显示进度。
+/// 落位成 exe 之前必须核对清单里的 SHA-256：大小相同不代表内容没被换过。
 #[cfg(target_os = "windows")]
 #[tauri::command]
-async fn rain_download_package(app: tauri::AppHandle, key: String, urls: Vec<String>, size: u64) -> Result<bool, String> {
+async fn rain_download_package(app: tauri::AppHandle, key: String, urls: Vec<String>, size: u64, sha256: String) -> Result<bool, String> {
   #[cfg(target_os = "windows")]
   {
     use std::os::windows::process::CommandExt;
@@ -477,6 +527,10 @@ async fn rain_download_package(app: tauri::AppHandle, key: String, urls: Vec<Str
       "ocr" => "ocr-connector.exe",
       _ => return Err("未知包".to_string()),
     };
+    let expected = sha256.trim().to_ascii_lowercase();
+    if expected.len() != 64 || !expected.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+      return Err("包清单缺少有效的 SHA-256 校验值，已拒绝下载".to_string());
+    }
     {
       let mut slot = download_job().lock().unwrap_or_else(|poisoned| poisoned.into_inner());
       if slot.is_some() { return Err("已有下载正在进行".to_string()); }
@@ -489,8 +543,12 @@ async fn rain_download_package(app: tauri::AppHandle, key: String, urls: Vec<Str
     let part = dir.join(format!("{name}.part"));
     let part_size = std::fs::metadata(&part).map(|meta| meta.len()).unwrap_or(0);
     if size > 0 && part_size == size {
-      std::fs::rename(&part, &target).map_err(|error| error.to_string())?;
-      return Ok(true);
+      // 续传快路径也要过哈希：.part 可能是被替换过的同长度文件
+      if sha256_file(&part).ok().as_deref() == Some(expected.as_str()) {
+        std::fs::rename(&part, &target).map_err(|error| error.to_string())?;
+        return Ok(true);
+      }
+      let _ = std::fs::remove_file(&part);
     }
     if part_size > size { let _ = std::fs::remove_file(&part); }
     let mut last_error = String::new();
@@ -524,6 +582,12 @@ async fn rain_download_package(app: tauri::AppHandle, key: String, urls: Vec<Str
       let downloaded = std::fs::metadata(&part).map(|meta| meta.len()).unwrap_or(0);
       if status.success() {
         if size == 0 || downloaded == size {
+          // 内容和清单哈希对不上：当成坏文件删掉，换下一个源从头下，绝不落位成 exe
+          if sha256_file(&part).ok().as_deref() != Some(expected.as_str()) {
+            let _ = std::fs::remove_file(&part);
+            last_error = "文件校验失败（SHA-256 与清单不一致），已删除损坏文件".to_string();
+            continue;
+          }
           std::fs::rename(&part, &target).map_err(|error| format!("落位失败：{error}"))?;
           return Ok(true);
         }
@@ -539,14 +603,14 @@ async fn rain_download_package(app: tauri::AppHandle, key: String, urls: Vec<Str
   }
   #[cfg(not(target_os = "windows"))]
   {
-    let _ = (app, key, urls, size);
+    let _ = (app, key, urls, size, sha256);
     Err("只有 Windows 需要按需包".to_string())
   }
 }
 
 #[cfg(not(target_os = "windows"))]
 #[tauri::command]
-async fn rain_download_package(_app: tauri::AppHandle, _key: String, _urls: Vec<String>, _size: u64) -> Result<bool, String> {
+async fn rain_download_package(_app: tauri::AppHandle, _key: String, _urls: Vec<String>, _size: u64, _sha256: String) -> Result<bool, String> {
   Err("只有 Windows 需要按需包".to_string())
 }
 
@@ -925,6 +989,21 @@ fn ai_secret_write(secret: String) -> Result<(), String> {
   Err("当前平台请使用原生安全存储".to_string())
 }
 
+/// 关窗确认：前端收到 app-close-requested 后先落草稿/询问用户，点确认再调 confirm_close 真退出。
+/// 记下最近一次请求时间：前端卡死时 3 秒内再点一次关闭直接退，不能把窗口锁死。
+static CLOSE_REQUESTED_AT: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+
+#[tauri::command]
+fn confirm_close(app: tauri::AppHandle) {
+  app.exit(0);
+}
+
+/// 用户在前端确认框里选了「继续录音 / 不关了」：撤掉这次关闭请求，下次关窗重新确认。
+#[tauri::command]
+fn cancel_close() {
+  if let Ok(mut last) = CLOSE_REQUESTED_AT.lock() { *last = None; }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   tauri::Builder::default()
@@ -963,13 +1042,25 @@ pub fn run() {
         )
         .build(),
     )
-    .invoke_handler(tauri::generate_handler![ai_secret_read, ai_secret_write, rain_import_supported, rain_connector_alive, rain_connector_restart, rain_asr_restart, rain_ocr_restart, rain_download_package, rain_cancel_download, import_cached_file, subtitle_window, subtitle_visible, floatball_window, floatball_expand, floatball_resize_panel, floatball_drag_by, floatball_start_drag, floatball_focus_main, pending_crash, clear_pending_crash])
+    .invoke_handler(tauri::generate_handler![ai_secret_read, ai_secret_write, rain_import_supported, rain_connector_alive, rain_connector_restart, rain_asr_restart, rain_ocr_restart, rain_download_package, rain_cancel_download, import_cached_file, subtitle_window, subtitle_visible, floatball_window, floatball_expand, floatball_resize_panel, floatball_drag_by, floatball_start_drag, floatball_focus_main, pending_crash, clear_pending_crash, confirm_close, cancel_close])
     // 悬浮字幕是一个常驻的隐藏窗口，它会让「最后一个窗口关闭才退出」永远等不到。
-    // 主窗口一关就是用户要走，直接整体退出，sidecar 由下面的 RunEvent::Exit 收尾。
+    // 主窗口关闭不能直接 exit(0)：先交给前端落草稿、录音中弹确认，确认后调 confirm_close 退出；
+    // 前端没响应时（3 秒内再点一次关闭）兜底直接退。sidecar 由下面的 RunEvent::Exit 收尾。
     .on_window_event(|window, event| {
       if window.label() == "main" {
-        if let tauri::WindowEvent::CloseRequested { .. } = event {
-          window.app_handle().exit(0);
+        if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+          let now = std::time::Instant::now();
+          let forced = CLOSE_REQUESTED_AT.lock().ok().is_some_and(|mut last| {
+            let repeated = last.is_some_and(|at| now.duration_since(at) < std::time::Duration::from_secs(3));
+            *last = Some(now);
+            repeated
+          });
+          if forced {
+            window.app_handle().exit(0);
+            return;
+          }
+          api.prevent_close();
+          let _ = window.emit("app-close-requested", ());
         }
       }
     })

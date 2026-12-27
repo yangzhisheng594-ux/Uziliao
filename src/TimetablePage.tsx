@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import type { MouseEvent as ReactMouseEvent, TouchEvent as ReactTouchEvent } from 'react'
+import type { MouseEvent as ReactMouseEvent, TouchEvent as ReactTouchEvent, TouchList as ReactTouchList } from 'react'
 import { CalendarDays, ChevronLeft, ChevronRight, Download, FileJson, Minus, Plus, Upload } from 'lucide-react'
 import { ICS_ACCEPT } from './lib/filetypes'
 import {
@@ -22,6 +22,7 @@ import { saveTextFile } from './lib/saveTextFile'
 import { overlapLayout } from './lib/timetableOverlap'
 import { readText, writeText } from './lib/safeStorage'
 import { formatDayTitle, formatWeekLabel } from './lib/scheduleLabels'
+import { swipeEnd, swipeMove, swipeStart, type SwipePoint, type SwipeState } from './lib/timetableSwipe'
 import { openExternal } from './lib/links'
 import { CourseDetail } from './CourseDetail'
 import { AddCoursePage, type AddCourseValues, type CourseSegment } from './AddCoursePage'
@@ -35,6 +36,15 @@ function colorOf(name: string): string {
   let hash = 0
   for (let index = 0; index < name.length; index += 1) hash = (hash * 31 + name.charCodeAt(index)) >>> 0
   return COURSE_COLORS[hash % COURSE_COLORS.length]
+}
+
+function touchPoints(list: ReactTouchList): SwipePoint[] {
+  const points: SwipePoint[] = []
+  for (let index = 0; index < list.length; index += 1) {
+    const touch = list[index]
+    points.push({ id: touch.identifier, x: touch.clientX, y: touch.clientY })
+  }
+  return points
 }
 
 type DocLite = { id: string; name: string; extension: string; size: number; importedAt: number; course: string }
@@ -77,7 +87,7 @@ export function TimetablePage({ documents, onOpenDocument, onOpenRecording, onIm
   const fileRef = useRef<HTMLInputElement>(null)
   const jsonFileRef = useRef<HTMLInputElement>(null)
   const tableFileRef = useRef<HTMLInputElement>(null)
-  const touchRef = useRef<{ x: number; y: number } | null>(null)
+  const swipeRef = useRef<SwipeState | null>(null)
   // 横滑过程实时的位移和方向：让手指一划就有反馈，不用等松手才知道切没切
   const [dragX, setDragX] = useState(0)
   const [settling, setSettling] = useState(false)
@@ -99,7 +109,7 @@ export function TimetablePage({ documents, onOpenDocument, onOpenRecording, onIm
     committedRef.current = false
     draggingRef.current = false
     axisRef.current = null
-    touchRef.current = null
+    swipeRef.current = null
     setSettling(false)
     setDragX(0)
   }, [])
@@ -477,33 +487,53 @@ export function TimetablePage({ documents, onOpenDocument, onOpenRecording, onIm
   }
 
   // 左右滑切周：先锁方向再加阻力。竖向滚动一旦占了上风，本次手势就不再劫持。
+  // 多指规则：拖动中第二根手指按下只把当前画面定住，不重置起点、不弹走；抬起后接着跟手。
   const handleBoardTouchStart = (event: ReactTouchEvent<HTMLDivElement>) => {
     if (settling) return
     // 详情/弹层开着时不许横滑换周，否则背景周变了、弹层里的课还是旧周的
     if (activeBlock || rangeSheet || jumpOpen || importGuide || adding) return
+    const points = touchPoints(event.touches)
+    const prev = swipeRef.current
+    const next = swipeStart(points, prev)
+    if (!next) return
+    swipeRef.current = next
+    if (prev) {
+      // 已经在拖：第二根手指按下只冻结画面，不重置位移、不结算
+      velocityRef.current = 0
+      return
+    }
     if (settleTimerRef.current) {
       window.clearTimeout(settleTimerRef.current)
       settleTimerRef.current = null
     }
-    const touch = event.touches[0]
-    if (touch) touchRef.current = { x: touch.clientX, y: touch.clientY }
     boardWidthRef.current = event.currentTarget.clientWidth || 360
     draggingRef.current = false
     axisRef.current = null
     velocityRef.current = 0
     committedRef.current = false
-    lastMoveRef.current = { x: touch?.clientX ?? 0, t: performance.now() }
+    const first = points[0]
+    lastMoveRef.current = { x: first?.x ?? 0, t: performance.now() }
     setDragX(0)
   }
 
-  /** 手指还在屏上就跟着走：横向明确占优才接管，位移按阻尼曲线走，越滑越沉。 */
+  /** 手指还在屏上就跟着走：横向明确占优才接管，位移按阻尼曲线走，越滑越沉；多指按住时定住。 */
   const handleBoardTouchMove = (event: ReactTouchEvent<HTMLDivElement>) => {
-    const start = touchRef.current
-    const touch = event.touches[0]
-    if (!start || !touch) return
-    const dx = touch.clientX - start.x
-    const dy = touch.clientY - start.y
+    const state = swipeRef.current
+    if (!state) return
+    const points = touchPoints(event.touches)
     const nowMs = performance.now()
+    const result = swipeMove(state, points)
+    swipeRef.current = result.state
+    if (!result.moved) {
+      // 多指按住期间画面定住不动；恢复单指后的第一帧只重算基准，不跳位移
+      velocityRef.current = 0
+      if (!result.state.frozen && points.length === 1) lastMoveRef.current = { x: points[0].x, t: nowMs }
+      if (axisRef.current === 'h' && event.cancelable) event.preventDefault()
+      return
+    }
+    const touch = points[0]
+    const dx = result.state.dx
+    const dy = result.state.dy
 
     if (!axisRef.current) {
       if (Math.abs(dx) < 12 && Math.abs(dy) < 12) return
@@ -513,11 +543,11 @@ export function TimetablePage({ documents, onOpenDocument, onOpenRecording, onIm
         return
       }
       if (Math.abs(dx) < 16 || Math.abs(dx) < Math.abs(dy) * 1.45) return
-      // 锁定横滑，从锁定点重新计位移，手指不用先走一段空路
+      // 锁定横滑，从锁定点重新计位移，手指不用先走一段空路；之后多指按下也按这份位移冻结
       axisRef.current = 'h'
       draggingRef.current = true
-      touchRef.current = { x: touch.clientX, y: touch.clientY }
-      lastMoveRef.current = { x: touch.clientX, t: nowMs }
+      swipeRef.current = { ...result.state, startX: touch.x, startY: touch.y, dx: 0, dy: 0 }
+      lastMoveRef.current = { x: touch.x, t: nowMs }
       velocityRef.current = 0
       suppressTapRef.current = Date.now() + 400
       return
@@ -526,9 +556,9 @@ export function TimetablePage({ documents, onOpenDocument, onOpenRecording, onIm
     if (event.cancelable) event.preventDefault()
 
     const dt = Math.max(8, nowMs - lastMoveRef.current.t)
-    const instant = (touch.clientX - lastMoveRef.current.x) / dt
+    const instant = (touch.x - lastMoveRef.current.x) / dt
     velocityRef.current = velocityRef.current * 0.65 + instant * 0.35
-    lastMoveRef.current = { x: touch.clientX, t: nowMs }
+    lastMoveRef.current = { x: touch.x, t: nowMs }
 
     // 苹果式橡皮筋：拉得越远越沉，松手回弹；到头再翻倍变硬
     const width = boardWidthRef.current || 360
@@ -540,14 +570,20 @@ export function TimetablePage({ documents, onOpenDocument, onOpenRecording, onIm
   }
 
   const handleBoardTouchEnd = (event: ReactTouchEvent<HTMLDivElement>) => {
-    const start = touchRef.current
-    touchRef.current = null
-    if (!start) return
-    const touch = event.changedTouches[0]
-    if (!touch) return
+    const state = swipeRef.current
+    if (!state) return
     if (committedRef.current) return
-    const dx = touch.clientX - start.x
-    const dy = touch.clientY - start.y
+    const remaining = touchPoints(event.touches)
+    const result = swipeEnd(state, remaining)
+    swipeRef.current = result.state
+    if (!result.finished) {
+      // 还有手指按在屏上：停在当前位移，不结算也不弹走；跟手权交给剩下那根手指
+      velocityRef.current = 0
+      if (remaining[0]) lastMoveRef.current = { x: remaining[0].x, t: performance.now() }
+      return
+    }
+    const dx = result.dx
+    const dy = result.dy
     const wasDragging = draggingRef.current
     const speed = Math.abs(velocityRef.current)
     const width = boardWidthRef.current || 360
@@ -942,7 +978,7 @@ export function TimetablePage({ documents, onOpenDocument, onOpenRecording, onIm
             onTouchEnd={handleBoardTouchEnd}
             onTouchCancel={() => {
               if (settleTimerRef.current) { window.clearTimeout(settleTimerRef.current); settleTimerRef.current = null }
-              touchRef.current = null; draggingRef.current = false; axisRef.current = null; committedRef.current = false; setSettling(false); setDragX(0)
+              swipeRef.current = null; draggingRef.current = false; axisRef.current = null; committedRef.current = false; setSettling(false); setDragX(0)
             }}
             style={{
               transform: dragX ? `translate3d(${dragX}px, 0, 0)` : undefined,

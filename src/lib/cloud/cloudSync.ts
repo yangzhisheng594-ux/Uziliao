@@ -106,8 +106,23 @@ export function computeSyncPlan(input: SyncPlanInput): SyncPlanResult {
       continue
     }
 
+    // 远端普通更新也要先看「本地有没有没推上去的修改」（与墓碑分支对称）：
+    // 本地自上次对齐后改过 → 保留本地这次编辑，稍后第 2 步按新时间戳推上去让服务端裁决，绝不静默覆盖。
+    const currentIdx = indexByKey.get(key)
+    const localRow = currentIdx !== undefined ? mergedByColl[item.coll][currentIdx] : undefined
+    if (localRow) {
+      if (hashData(localRow) !== meta.hashes[key]) {
+        localKeptCount += 1
+        continue
+      }
+    } else if (meta.hashes[key] !== undefined) {
+      // 上次对齐时本地有、这次没了 = 本地删了它；保留删除，交给第 3 步发墓碑
+      localKeptCount += 1
+      continue
+    }
+
     const incoming = { ...item.data, id: item.id }
-    const idx = indexByKey.get(key)
+    const idx = currentIdx
     if (idx !== undefined) mergedByColl[item.coll][idx] = incoming
     else {
       mergedByColl[item.coll].push(incoming)
@@ -151,10 +166,13 @@ export function computeSyncPlan(input: SyncPlanInput): SyncPlanResult {
     if (sep < 0) continue
     const coll = key.slice(0, sep), id = key.slice(sep + 2)
     if (!tombstoneTargets.has(coll)) continue
-    pushItems.push({ coll, id, data: {}, updatedAt: input.nowMs, deleted: true })
+    // 墓碑时间戳同样按 prev + 1 单调化：设备时钟落后时用 nowMs 会 <= 基线，服务端 LWW 不收，删了又复活
+    const prevTombStamp = meta.updatedAt[key] || 0
+    const tombStamp = prevTombStamp === 0 ? input.nowMs : Math.max(prevTombStamp + 1, input.nowMs)
+    pushItems.push({ coll, id, data: {}, updatedAt: tombStamp, deleted: true })
     delete meta.hashes[key]
-    meta.tombstones[key] = input.nowMs
-    meta.updatedAt[key] = input.nowMs
+    meta.tombstones[key] = tombStamp
+    meta.updatedAt[key] = tombStamp
   }
 
   return {

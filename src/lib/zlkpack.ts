@@ -37,9 +37,11 @@ export const BACKUP_LOCAL_KEYS = [
   'ziliaoku-shower-spots-v1', 'ziliaoku-shower-logs-v1', 'ziliaoku-shower-active-v1',
   'ziliaoku-seat-bookings-v1', 'ziliaoku-kaoyan-v1', 'ziliaoku-map-favorites-v1',
   // 2.0–4.0 非凭据新配置/事件（绝不放 zlk.cloud.token.v1、API Key 或 sessionStorage）
+  // zlk.cloud.sync-meta.v1 是设备本地的同步游标/哈希基线/墓碑，不是用户数据：跟着备份恢复会倒带，
+  // 把旧数据当新修改重推、已删条目录复活，所以绝不进备份。
   'zlk.radar.custom.v1', 'zlk.keqing.events.v1', 'zlk.keqing.highlights.v1',
   'zlk.agent.proactive.v1', 'zlk.agent.settings.v1', 'zlk.agent.chat.v1',
-  'zlk.widgets.layout.v1', 'zlk.cloud.settings.v1', 'zlk.cloud.sync-meta.v1',
+  'zlk.widgets.layout.v1', 'zlk.cloud.settings.v1',
 ] as const
 type BackupLocalKey = typeof BACKUP_LOCAL_KEYS[number]
 const BLOB_MARKER = '__zlkpack_blob__'

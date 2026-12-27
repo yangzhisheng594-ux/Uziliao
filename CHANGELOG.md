@@ -2,6 +2,24 @@
 
 版本号规则：`主.次.修订`；Android `versionCode = 主×1000 + 次×100 + 修订`（0.1.0 → 100，0.1.1 → 101，0.1.2 → 102）。
 
+## 0.1.7 — 2026-12-28
+
+### 新功能
+
+- **多设备同步（局域网，无需云服务器）**：桌面端 U资料 启动即内置同步 HTTP 服务（`src-tauri/src/lan_sync.rs`，端口 39745 起，占用则顺延 39746–39754；数据存 `app_local_data_dir/lan-sync/store.json`，tmp+rename 原子写）；接口 `/api/health`、`/api/sync/pair`（6 位一次性配对码，5 分钟有效，换设备 Bearer token）、`/api/sync/push`（LWW 按 clientStamp 裁决，钳制超前时钟到 now+60s，返回 acceptedIds/rejectedIds 供客户端对账）、`/api/sync/pull`（(updatedAt, seq) 复合游标分页）；全响应带 CORS 头。
+- 设置页新增「多设备同步（局域网）」面板（`src/components/DeviceSyncPanel.tsx` + `src/lib/lanSync.ts`）：电脑端显示局域网地址、生成配对码、绑定本机并同步；手机端填电脑地址 + 配对码配对并同步，可随时立即同步或解除配对。同步算法复用现有 `cloudSyncRunner.runCloudSyncNow` 及 `cloudClient`。
+
+### Bug 修复
+
+- 云同步评审 #3：远端普通更新到达时若本地自上次对齐后有未同步修改（或本地已删除），保留本地并随后推送，不再被远端静默覆盖；新增 2 条用例覆盖本地脏与本地删除。
+- 云同步评审 #4：删除墓碑时间戳按 `max(prev+1, nowMs)` 单调化，设备时钟落后也不会被服务端 LWW 拒绝导致条目复活；新增用例。
+- 云同步评审 #7：账本 `LedgerEntry` 增加可选 `updatedAt` 并在 sanitize 中保留，写回时透传不再强转；笔记写回判断补上 anchor 比较；`writeSyncMeta` 失败写入 `report.metaSaveFailed` 并在云端中心/面板提示。
+- 云同步评审 #11：`zlk.cloud.sync-meta.v1` 移出 `BACKUP_LOCAL_KEYS`，备份包不再携带设备本地同步游标/哈希/墓碑。
+
+### 安全加固（评审 P0）
+
+- 资料包下载校验 SHA-256；清场残留引擎先核对 PID 映像名；录音中关窗先确认并落草稿；AI 工具调用中止/循环守卫时补全未执行工具消息。
+
 ## 0.1.6 — 2026-12-28
 
 ### 改进

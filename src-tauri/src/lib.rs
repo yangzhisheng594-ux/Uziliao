@@ -1004,6 +1004,24 @@ fn cancel_close() {
   if let Ok(mut last) = CLOSE_REQUESTED_AT.lock() { *last = None; }
 }
 
+/// 1.7.0 局域网同步：桌面端内置同步服务（手机同 Wi-Fi 直连），手机上这两个命令会返回「仅桌面端支持」。
+mod lan_sync;
+
+#[tauri::command]
+fn lan_sync_info() -> Result<serde_json::Value, String> {
+  lan_sync::lan_sync_info_inner()
+}
+
+#[tauri::command]
+fn lan_sync_new_code() -> Result<serde_json::Value, String> {
+  lan_sync::lan_sync_new_code_inner()
+}
+
+#[tauri::command]
+fn lan_sync_pair_self() -> Result<serde_json::Value, String> {
+  lan_sync::lan_sync_pair_self_inner()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   tauri::Builder::default()
@@ -1042,7 +1060,7 @@ pub fn run() {
         )
         .build(),
     )
-    .invoke_handler(tauri::generate_handler![ai_secret_read, ai_secret_write, rain_import_supported, rain_connector_alive, rain_connector_restart, rain_asr_restart, rain_ocr_restart, rain_download_package, rain_cancel_download, import_cached_file, subtitle_window, subtitle_visible, floatball_window, floatball_expand, floatball_resize_panel, floatball_drag_by, floatball_start_drag, floatball_focus_main, pending_crash, clear_pending_crash, confirm_close, cancel_close])
+    .invoke_handler(tauri::generate_handler![ai_secret_read, ai_secret_write, rain_import_supported, rain_connector_alive, rain_connector_restart, rain_asr_restart, rain_ocr_restart, rain_download_package, rain_cancel_download, import_cached_file, subtitle_window, subtitle_visible, floatball_window, floatball_expand, floatball_resize_panel, floatball_drag_by, floatball_start_drag, floatball_focus_main, pending_crash, clear_pending_crash, confirm_close, cancel_close, lan_sync_info, lan_sync_new_code, lan_sync_pair_self])
     // 悬浮字幕是一个常驻的隐藏窗口，它会让「最后一个窗口关闭才退出」永远等不到。
     // 主窗口关闭不能直接 exit(0)：先交给前端落草稿、录音中弹确认，确认后调 confirm_close 退出；
     // 前端没响应时（3 秒内再点一次关闭）兜底直接退。sidecar 由下面的 RunEvent::Exit 收尾。
@@ -1102,6 +1120,10 @@ pub fn run() {
         std::thread::Builder::new()
           .name("sidecars".into())
           .spawn(move || start_sidecars(handle))?;
+      }
+      // 1.7.0 局域网同步服务：桌面端启动即监听，手机同 Wi-Fi 填电脑地址+配对码即可同步
+      if let Ok(dir) = app.path().app_local_data_dir().map(|path| path.join("lan-sync")) {
+        lan_sync::lan_sync_start(dir);
       }
       if cfg!(debug_assertions) {
         app.handle().plugin(

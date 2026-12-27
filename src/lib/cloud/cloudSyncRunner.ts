@@ -107,11 +107,13 @@ function writeBackCollections(merged: Record<string, GenericRow[]>) {
     })))
   }
   if (merged.ledger) {
+    // updatedAt 必须透传：丢了它下次读回只能拿 createdAt/date 顶替，哈希对不上会反复假脏、谁新谁旧也算错
     saveLedger(merged.ledger.map(r => ({
       id: String(r.id), kind: r.kind === 'income' ? 'income' : 'expense', amount: Number(r.amount || 0),
       category: String(r.category || '其他'), note: String(r.note || ''), date: String(r.date || ''),
       createdAt: Number(r.createdAt || Date.now()),
-    })) as unknown as Parameters<typeof saveLedger>[0])
+      updatedAt: Number(r.updatedAt || r.createdAt || Date.now()),
+    })))
   }
   if (merged.custom_deadlines) {
     saveCustomDeadlines(merged.custom_deadlines.map(r => ({
@@ -134,6 +136,8 @@ export type SyncRunReport = {
   serverTime: number
   cursor: number
   noteWriteFailures: number
+  /** 同步元数据（游标/哈希）没写进本地：下次会重同步，要告诉用户 */
+  metaSaveFailed: boolean
 }
 
 let activeRun: Promise<SyncRunReport> | null = null
@@ -191,6 +195,7 @@ async function runCloudSyncInner(): Promise<SyncRunReport> {
     const id = String(row.id)
     const prev = initialNotesById.get(id)
     const changedVsInitial = !prev || prev.content !== row.content || prev.title !== row.title || prev.updatedAt !== row.updatedAt || prev.documentId !== row.documentId
+      || JSON.stringify(prev.anchor ?? null) !== JSON.stringify(row.anchor ?? null)
     if (!changedVsInitial) continue // 只写真正变化的新增/远端更新笔记
     try {
       await putNote({
@@ -206,7 +211,8 @@ async function runCloudSyncInner(): Promise<SyncRunReport> {
   const persistedRows = await readLocalRows()
   const alignedMeta = realignMetaHashesToLocal(reconciled.meta, persistedRows)
   const nextMeta = commitSyncCursor(alignedMeta, serverTime)
-  writeSyncMeta(nextMeta)
+  // 游标/哈希没写进本地时不能当同步成功：下次会从头再同步一遍
+  const metaSaveFailed = !writeSyncMeta(nextMeta)
 
   // 被拒收 = 推送项里没拿到服务端 acceptedIds 确认的全部条目（含超限被拒与漏确认），不能只看 rejectedIds 子集而少报
   const rejectedPushCount = legacyNoAckList ? Math.max(0, plan.pushItems.length - pushed) : reconciled.failedKeys.length
@@ -222,5 +228,6 @@ async function runCloudSyncInner(): Promise<SyncRunReport> {
     serverTime,
     cursor: nextMeta.cursor,
     noteWriteFailures,
+    metaSaveFailed,
   }
 }

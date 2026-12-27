@@ -16,6 +16,8 @@ export type LedgerEntry = {
   /** YYYY-MM-DD */
   date: string
   createdAt: number
+  /** 最后一次修改时间（同步用；老数据没有这个字段，读的时候用 createdAt 顶） */
+  updatedAt?: number
 }
 
 export const LEDGER_CATEGORIES = ['餐饮', '交通', '购物', '学习', '娱乐', '生活', '其他'] as const
@@ -63,6 +65,7 @@ export function sanitizeLedger(raw: unknown): LedgerEntry[] {
       note: typeof record.note === 'string' ? record.note.trim().slice(0, NOTE_MAX) : '',
       date: record.date,
       createdAt: record.createdAt,
+      ...(typeof record.updatedAt === 'number' && Number.isFinite(record.updatedAt) ? { updatedAt: record.updatedAt } : {}),
     })
     if (out.length >= LEDGER_MAX) break
   }

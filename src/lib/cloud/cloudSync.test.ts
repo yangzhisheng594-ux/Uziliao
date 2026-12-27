@@ -84,9 +84,9 @@ describe('2.0 云端客户端与云同步计划器', () => {
       { coll: 'todos', id: 't2', data: {}, updatedAt: 2000, deleted: true },
     ])
 
-    // 第 2 台设备拉到了 t1 的新版本和 t2 墓碑 → 本地应用
+    // 第 2 台设备（元数据已对齐 v1，本地没动过）拉到了 t1 的新版本和 t2 墓碑 → 本地应用
     const step3 = computeSyncPlan({
-      localByColl: { todos: [{ id: 't1', title: '旧版' }, { id: 't2', title: '将被我删掉' }] },
+      localByColl: { todos: [{ id: 't1', title: 'v1' }, { id: 't2', title: '将被我删掉' }] },
       meta: commitSyncCursor(alignedMeta, 1500),
       pulled: [
         { coll: 'todos', id: 't1', data: { title: '改后', done: false }, updatedAt: 2000, deleted: false },
@@ -98,6 +98,40 @@ describe('2.0 云端客户端与云同步计划器', () => {
     expect(step3.stats.appliedTombstoneCount).toBe(1)
     expect(step3.mergedByColl.todos[0].title).toBe('改后')
     expect(step3.pushItems).toEqual([]) // 已对齐元数据的远端拉取不得产生回声推送
+  })
+
+  it('评审#3：远端更新到达时本地有未同步修改 → 保留本地编辑并推上去，不被远端静默覆盖', () => {
+    const first = computeSyncPlan({ localByColl: { todos: [{ id: 't1', title: '基线' }] }, meta: { hashes: {}, updatedAt: {}, tombstones: {}, cursor: 0 }, pulled: [], nowMs: 1000 })
+    const meta = commitSyncCursor(first.nextMeta, 1000)
+    const res = computeSyncPlan({
+      localByColl: { todos: [{ id: 't1', title: '我离线改的' }] },
+      meta, nowMs: 3000,
+      pulled: [{ coll: 'todos', id: 't1', data: { title: '另一台设备改的' }, updatedAt: 2000, deleted: false }],
+    })
+    expect(res.mergedByColl.todos[0].title).toBe('我离线改的')
+    expect(res.stats.localKeptCount).toBe(1)
+    expect(res.pushItems).toEqual([{ coll: 'todos', id: 't1', data: { id: 't1', title: '我离线改的' }, updatedAt: 3000 }])
+  })
+
+  it('评审#3：本地已删除而远端发来旧版更新 → 不复活，继续发墓碑', () => {
+    const first = computeSyncPlan({ localByColl: { todos: [{ id: 't1', title: '基线' }] }, meta: { hashes: {}, updatedAt: {}, tombstones: {}, cursor: 0 }, pulled: [], nowMs: 1000 })
+    const meta = commitSyncCursor(first.nextMeta, 1000)
+    const res = computeSyncPlan({
+      localByColl: { todos: [] },
+      meta, nowMs: 3000,
+      pulled: [{ coll: 'todos', id: 't1', data: { title: '远端改过' }, updatedAt: 2000, deleted: false }],
+    })
+    expect(res.mergedByColl.todos).toEqual([])
+    expect(res.stats.localKeptCount).toBe(1)
+    expect(res.pushItems).toEqual([{ coll: 'todos', id: 't1', data: {}, deleted: true, updatedAt: 3000 }])
+  })
+
+  it('评审#4：设备时钟落后时墓碑时间戳仍单调递增（prev+1），不会落后于基线被服务端拒绝', () => {
+    const meta: SyncMeta = { hashes: { 'todos::t1': 'h' }, updatedAt: { 'todos::t1': 5000 }, tombstones: {}, cursor: 5000 }
+    const res = computeSyncPlan({ localByColl: { todos: [] }, meta, pulled: [], nowMs: 1000 })
+    expect(res.pushItems).toEqual([{ coll: 'todos', id: 't1', data: {}, deleted: true, updatedAt: 5001 }])
+    expect(res.nextMeta.tombstones['todos::t1']).toBe(5001)
+    expect(res.nextMeta.updatedAt['todos::t1']).toBe(5001)
   })
 })
 

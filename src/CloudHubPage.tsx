@@ -131,7 +131,7 @@ export function CloudHubPage({ onNavigate }: { onNavigate: (page: string) => voi
     setSyncReport('同步中…')
     try {
       const report = await runCloudSyncNow()
-      setSyncReport(`同步完成：推送 ${report.pushed} 条，应用远端更新 ${report.appliedRemote} 条、远端删除 ${report.appliedTombstones} 条（含本地同步删除 ${report.deletedLocalNotes} 篇笔记），本地较新保留 ${report.localKept} 条，游标推进至 ${new Date(report.cursor).toLocaleTimeString('zh-CN')}${report.rejectedPushCount ? `；⚠️ ${report.rejectedPushCount} 条因超限/格式被服务端拒收，已保留重试` : ''}${report.noteWriteFailures ? `，${report.noteWriteFailures} 条笔记写回失败` : ''}`)
+      setSyncReport(`同步完成：推送 ${report.pushed} 条，应用远端更新 ${report.appliedRemote} 条、远端删除 ${report.appliedTombstones} 条（含本地同步删除 ${report.deletedLocalNotes} 篇笔记），本地较新保留 ${report.localKept} 条，游标推进至 ${new Date(report.cursor).toLocaleTimeString('zh-CN')}${report.rejectedPushCount ? `；⚠️ ${report.rejectedPushCount} 条因超限/格式被服务端拒收，已保留重试` : ''}${report.noteWriteFailures ? `，${report.noteWriteFailures} 条笔记写回失败` : ''}${report.metaSaveFailed ? '；⚠️ 同步进度没写进本机，下次会重新同步' : ''}`)
     } catch (err) {
       setSyncReport(`同步未完成：${err instanceof Error ? err.message : String(err)}（已保留本地未推送标记，下次重试不会丢）`)
     } finally {

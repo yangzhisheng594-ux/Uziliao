@@ -1,0 +1,134 @@
+body,
+.app-shell {
+  background: var(--wr-page);
+  color: var(--wr-text);
+}
+
+.sidebar {
+  background: var(--wr-paper);
+  border-right-color: var(--wr-line);
+}
+
+.brand-row {
+  color: var(--wr-text);
+  font-size: calc(18px * var(--fs-l, 1));
+  letter-spacing: -.03em;
+}
+
+.brand-icon {
+  border-radius: 13px;
+}
+
+.primary-nav {
+  gap: 3px;
+}
+
+.nav-item {
+  color: var(--wr-text-2);
+  border-radius: 11px;
+}
+
+.nav-item:hover {
+  color: var(--wr-text);
+  background: var(--wr-veil);
+}
+
+.nav-item.active {
+  color: var(--wr-accent-press);
+  background: var(--wr-accent-weak);
+}
+
+.nav-item.active svg {
+  color: var(--wr-accent);
+}
+
+.main-area {
+  background: var(--wr-page);
+}
+
+.topbar {
+  border-bottom-color: var(--wr-line);
+  background: var(--wr-paper);
+}
+
+.breadcrumbs,
+.breadcrumbs b {
+  color: var(--wr-text-2);
+}
+
+.page-content {
+  max-width: 1440px;
+}
+
+.button-primary {
+  background: var(--wr-accent);
+}
+
+.button-primary:hover {
+  background: var(--wr-accent-press);
+}
+
+.tt {
+  gap: 18px;
+}
+
+.tt-week {
+  border-radius: 16px;
+  background: var(--wr-paper);
+}
+
+.tt-days,
+.tt-times {
+  background: var(--wr-paper);
+}
+
+.tt-day-cell.is-today,
+.tt-day-cell.is-picked {
+  border-radius: 10px;
+}
+
+.tt-block {
+  border-radius: 10px;
+}
+
+.mobile-tabbar {
+  border-top-color: var(--wr-line);
+  background: var(--wr-paper);
+}
+
+.mobile-tabbar button {
+  color: var(--wr-text-3);
+}
+
+.mobile-tabbar button.active {
+  color: var(--wr-accent);
+}
+
+:focus-visible {
+  outline-color: var(--wr-accent);
+}
+
+@media (max-width: 760px) {
+  .page-content {
+    padding: 22px 16px calc(82px + var(--safe-bottom));
+  }
+
+  .tt {
+    padding-inline: 12px;
+  }
+}
+
+/* 录音页验收项：待机/录音中固定白底，开始录音按钮固定红色（不受阅读主题的砖红/深色影响） */
+.recorder-page,
+.recorder-page.is-live {
+  background: var(--c-fff);
+}
+
+.recorder-page .live-start {
+  background: var(--c-e5484d);
+  color: var(--c-fff);
+}
+
+.recorder-page .live-start:hover {
+  background: var(--c-d94a4a);
+}

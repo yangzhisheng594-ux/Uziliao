@@ -1,5 +1,6 @@
 import { Check, Download, Loader2, Mic, ShieldAlert, X } from 'lucide-react'
 import './PkgGate.css'
+import { readyStartBlocked, visibleReadyKeys } from '../lib/recorderGuard'
 
 export type ReadyItem = 'ok' | 'denied' | 'off' | 'missing' | 'unknown' | 'none'
 
@@ -36,12 +37,13 @@ export function RecordReady({ status, modelDl, onAllowMic, onOpenSettings, onBat
     { key: 'model', title: '语音转文字', bad: '模型没下，只能存音频', ok: '离线模型已就绪', action: onModel, actionText: '下载模型' },
   ]
   // unknown 不隐藏：无原生桥/未探测时按「待确认」列出来并给申请按钮；只有该平台不适用（none）才隐藏
-  const visible = rows.filter(row => status[row.key] !== 'none')
+  const visibleKeys = visibleReadyKeys(status)
+  const visible = rows.filter(row => visibleKeys.includes(row.key))
   const blocking = visible.some(row => status[row.key] !== 'ok')
   const downloadingModel = modelDl?.phase === 'downloading'
   const downloadLabel = downloadingModel ? `正在下载中 ${modelDl.percent}%` : ''
   const micBlocked = status.mic === 'denied'
-  const startBlocked = downloadingModel || micBlocked
+  const startBlocked = readyStartBlocked(status, downloadingModel)
   const startLabel = downloadingModel ? downloadLabel : micBlocked ? '先允许麦克风' : '开始录音'
 
   return <div className="pkg-gate-layer" role="dialog" aria-modal="true" aria-label="开始录音前检查">

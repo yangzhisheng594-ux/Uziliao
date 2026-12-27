@@ -25,6 +25,7 @@ import {
 import { parseTranscriptLines } from './lib/transcript'
 import { PkgGate } from './components/PkgGate'
 import { copyWithStamp, stripTimestamps } from './lib/recorderPrefs'
+import { hasRecordableContent, modelDownloadError } from './lib/recorderGuard'
 import { readText, writeText } from './lib/safeStorage'
 import {
   overlayPermissionGranted, pushSubtitleLine, pushSubtitleState, requestOverlayPermission,
@@ -633,9 +634,9 @@ export function Recorder({ initialOpenId, onInitialOpen, onDataChanged, active =
       }
     } catch (cause) {
       // 清单拉取/下载桥抛异常时不能把 phase 永远留在 downloading，否则开始按钮会一直卡在「正在下载中」
-      const message = cause instanceof Error && cause.message ? cause.message : '模型下载启动失败'
-      updateModelDl({ phase: 'error', percent: 0, message })
-      setHint(`语音模型下载失败：${message}`)
+      const failed = modelDownloadError(cause)
+      updateModelDl(failed)
+      setHint(`语音模型下载失败：${failed.message}`)
     }
   }, [refreshReady, updateModelDl])
 
@@ -1022,10 +1023,8 @@ export function Recorder({ initialOpenId, onInitialOpen, onDataChanged, active =
   const saveRecording = useCallback((blob: Blob | undefined, pcmPath?: string) => {
     const now = Date.now()
     const lines = linesRef.current
-    const hasAudio = Boolean((blob && blob.size) || pcmPath)
-    const hasText = lines.some(line => line.text.trim().length > 0)
-    // 既没音频也没文字：权限被拒、起录失败、0 分片都会走到这，别在列表里留一条空白录音
-    if (!hasAudio && !hasText) {
+    // 既没音频也没文字：权限被拒、起录失败、0 分片、秒停都会走到这，别在列表里留一条空白录音
+    if (!hasRecordableContent({ blobSize: blob?.size ?? 0, pcmPath, lines })) {
       linesRef.current = []; setLines([])
       marksRef.current = []; setMarkCount(0)
       setPartialText('')

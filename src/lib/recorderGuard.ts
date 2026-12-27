@@ -42,12 +42,12 @@ export function visibleReadyKeys(status: ReadyStatusLike): Array<keyof ReadyStat
 }
 
 /**
- * 「开始录音」按钮是否禁用。
- * 只有模型下载中、或麦克风被系统永久拒绝（denied）时禁用；
- * 电池优化、通知只是提醒项，不拦开录。
+ * 「开始录音」按钮是否禁用 / 是否还不该开录。
+ * 以下情况不允许直接开录：麦克风被系统永久拒绝（denied）、模型下载中、离线语音模型缺失（missing）。
+ * 模型缺失时用户口径是「先去下载模型」，不能静默退化成只录音频；电池优化、通知只是提醒项，不拦开录。
  */
 export function readyStartBlocked(status: ReadyStatusLike, downloadingModel: boolean): boolean {
-  return downloadingModel || status.mic === 'denied'
+  return downloadingModel || status.mic === 'denied' || status.model === 'missing'
 }
 
 /**

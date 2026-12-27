@@ -171,58 +171,86 @@ class LocalAsr(private val activity: Activity, private val webViewProvider: () -
           val url = urls.optString(index, "")
           if (url.isBlank()) continue
           try {
-            val connection = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
-              connectTimeout = 20000
-              readTimeout = 30000
-              instanceFollowRedirects = true
-              setRequestProperty("User-Agent", "ziliaoku-android/1.0.100")
+            var existing = if (part.isFile) part.length() else 0L
+            if (expectedSize > 0 && existing > expectedSize) {
+              part.delete()
+              existing = 0L
+            }
+            // 上次已经下满只是没来得及解压：直接跳过网络进入解压
+            if (!(expectedSize > 0 && existing == expectedSize)) {
+              val connection = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
+                connectTimeout = 20000
+                readTimeout = 60000
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", "ziliaoku-android/1.0.100")
+                // 断点续传：上次留下的 .part 从已有字节继续拉，不再每次从 0 开始
+                if (existing > 0) setRequestProperty("Range", "bytes=$existing-")
+              }
+              try {
+                val code = connection.responseCode
+                if (code == 416) {
+                  // 续传位置超出服务器文件范围：丢掉旧 .part，下一个源从头下
+                  part.delete()
+                  error("HTTP 416，续传位置失效")
+                }
+                if (code !in 200..299) error("HTTP $code")
+                val append = existing > 0 && code == 206
+                var received = if (append) existing else 0L
+                val contentLength = connection.contentLengthLong
+                val total = when {
+                  expectedSize > 0 -> expectedSize
+                  append && contentLength > 0 -> existing + contentLength
+                  contentLength > 0 -> contentLength
+                  else -> 0L
+                }
+                modelDownloadTotal = total
+                modelDownloadReceived = received
+                // 换源/续传都要把真实已下字节发出去，进度条才不会从 0 跳回
+                emitModel("state" to "downloading", "received" to received, "total" to total)
+                connection.inputStream.use { input ->
+                  java.io.FileOutputStream(part, append).use { output ->
+                    val buffer = ByteArray(256 * 1024)
+                    var lastEmit = 0L
+                    while (true) {
+                      val read = input.read(buffer)
+                      if (read <= 0) break
+                      output.write(buffer, 0, read)
+                      received += read
+                      modelDownloadReceived = received
+                      val now = System.currentTimeMillis()
+                      if (now - lastEmit > 300) {
+                        lastEmit = now
+                        emitModel("state" to "downloading", "received" to received, "total" to total)
+                      }
+                    }
+                    emitModel("state" to "downloading", "received" to received, "total" to total)
+                    if (expectedSize > 0 && received != expectedSize) error("文件不完整（$received/$expectedSize）")
+                  }
+                }
+              } finally {
+                connection.disconnect()
+              }
             }
             try {
-              if (connection.responseCode !in 200..299) error("HTTP ${connection.responseCode}")
-              val total = if (expectedSize > 0) expectedSize else connection.contentLengthLong
-              modelDownloadTotal = total
-              modelDownloadReceived = 0L
-              // 换源重下时进度要归零，不能让进度条从 60% 往回跳
-              emitModel("state" to "downloading", "received" to 0L, "total" to total)
-              connection.inputStream.use { input ->
-                part.outputStream().use { output ->
-                  val buffer = ByteArray(256 * 1024)
-                  var received = 0L
-                  var lastEmit = 0L
-                  while (true) {
-                    val read = input.read(buffer)
-                    if (read <= 0) break
-                    output.write(buffer, 0, read)
-                    received += read
-                    modelDownloadReceived = received
-                    val now = System.currentTimeMillis()
-                    if (now - lastEmit > 300) {
-                      lastEmit = now
-                      emitModel("state" to "downloading", "received" to received, "total" to total)
-                    }
-                  }
-                  emitModel("state" to "downloading", "received" to received, "total" to total)
-                  if (expectedSize > 0 && received != expectedSize) error("文件不完整（$received/$expectedSize）")
-                }
-              }
-            } finally {
-              connection.disconnect()
+              unzipModel(part)
+            } catch (unzipError: Throwable) {
+              // 包坏了解压失败：删掉半成品，下一个源从头下
+              part.delete()
+              throw unzipError
             }
-            unzipModel(part)
             part.delete()
             modelDownloading = false
             emitModel("state" to "ready")
             return@Thread
           } catch (error: Throwable) {
             lastError = error.message ?: lastError
-            part.delete()
+            // 保留 .part 供下次重试断点续传；进度归零，等真正续传时再按已有字节上报
             modelDownloadReceived = 0L
           }
         }
         modelDownloading = false
         emitModel("state" to "failed", "message" to lastError)
       } catch (error: Throwable) {
-        part.delete()
         modelDownloading = false
         emitModel("state" to "failed", "message" to (error.message ?: "下载失败"))
       }

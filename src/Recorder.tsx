@@ -1109,6 +1109,12 @@ export function Recorder({ initialOpenId, onInitialOpen, onDataChanged, active =
       if (!nativeCaptureReady()) { setError('没拿到内录授权，可以换「课堂录音」用麦克风'); return }
       setHint('')
     }
+    // 兜底：即使从自动开始等入口绕过上面按钮，只要离线模型缺失且支持下载，就先弹清单下模型
+    if (nativeAsrHasModelDownloader() && !nativeAsrModelInstalled()) {
+      setReady(readReady())
+      setHint('语音模型还没下载，先下载模型')
+      return
+    }
     if (!nativeAsrAvailable()) {
       audioOnlyRef.current = true
       setNativeState('missing')
@@ -1170,9 +1176,11 @@ export function Recorder({ initialOpenId, onInitialOpen, onDataChanged, active =
         return
       }
     }
-    // 安卓：本机第一次点开始录音，一律先把检查清单摆出来（麦克风/电池/通知/模型四项都列清）
+    // 安卓：离线语音模型缺失时必须先走清单下载模型，不能静默退化成只录音频；
+    // 本机第一次点开始录音也一律先把检查清单摆出来（麦克风/电池/通知/模型四项都列清）
     // 电池和通知只是提醒项，不拦开录；无原生桥（如手机浏览器打开）直接报错，不弹空清单
-    if (isAndroid && !readyAckRef.current) {
+    const needsModelDownload = isAndroid && nativeAsrHasModelDownloader() && !nativeAsrModelInstalled()
+    if (isAndroid && (needsModelDownload || !readyAckRef.current)) {
       if (!hasNativeAsrBridge()) { setError('手机版录音需要在安卓 App 内打开'); return }
       setReady(readReady())
       return

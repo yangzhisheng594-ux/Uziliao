@@ -48,6 +48,16 @@ describe('RecordReady 录音前检查清单', () => {
     expect(html).toContain('模型正在后台下载')
   })
 
+  it('模型缺失时主按钮变成下载语音模型，不允许直接开始录音', () => {
+    const html = renderToStaticMarkup(<RecordReady
+      status={{ mic: 'ok', battery: 'ok', notify: 'ok', model: 'missing' }}
+      {...handlers}
+    />)
+    expect(html).toContain('下载语音模型')
+    expect(html).toContain('约 121MB')
+    expect(html).not.toContain('>开始录音</button>')
+  })
+
   it('不适用的项不出现（桌面端没有电池/通知）', () => {
     const html = renderToStaticMarkup(<RecordReady
       status={{ mic: 'none', battery: 'none', notify: 'none', model: 'none' }}

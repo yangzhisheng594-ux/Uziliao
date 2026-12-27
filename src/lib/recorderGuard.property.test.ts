@@ -110,21 +110,21 @@ describe('录音前检查清单：可见项与开始按钮禁用口径', () => {
     expect(visibleReadyKeys({ mic: 'unknown', battery: 'unknown', notify: 'unknown', model: 'unknown' }).length).toBe(4)
   })
 
-  it('开始按钮只在「模型下载中」或「麦克风永久拒绝」时禁用，电池/通知从未阻止开录', () => {
+  it('模型缺失/下载中/麦克风永久拒绝时不能直接开录，电池/通知从不阻止开录', () => {
     forAll(
       512512,
       500,
       rng => ({ status: randomStatus(rng), downloading: rng() > 0.5 }),
       ({ status, downloading }) => {
         const blocked = readyStartBlocked(status, downloading)
-        expect(blocked).toBe(downloading || status.mic === 'denied')
-        if (!downloading && status.mic !== 'denied') expect(blocked).toBe(false)
-        // 电池/通知/模型状态怎么变都不影响是否可点
+        expect(blocked).toBe(downloading || status.mic === 'denied' || status.model === 'missing')
+        if (!downloading && status.mic !== 'denied' && status.model !== 'missing') expect(blocked).toBe(false)
+        // 电池/通知怎么变都不影响是否可开录
         expect(readyStartBlocked({ ...status, battery: 'off', notify: 'off' }, downloading)).toBe(blocked)
         expect(readyStartBlocked({ ...status, battery: 'ok', notify: 'ok' }, downloading)).toBe(blocked)
-        for (const model of ['ok', 'missing', 'off'] as const) {
-          expect(readyStartBlocked({ ...status, model }, downloading)).toBe(blocked)
-        }
+        // 模型缺失必须拦住，模型就绪且非下载中则不再因模型拦
+        expect(readyStartBlocked({ ...status, model: 'missing' }, downloading)).toBe(true)
+        if (!downloading && status.mic !== 'denied') expect(readyStartBlocked({ ...status, model: 'ok' }, false)).toBe(false)
       },
     )
   })

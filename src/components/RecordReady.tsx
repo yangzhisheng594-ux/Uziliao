@@ -43,8 +43,13 @@ export function RecordReady({ status, modelDl, onAllowMic, onOpenSettings, onBat
   const downloadingModel = modelDl?.phase === 'downloading'
   const downloadLabel = downloadingModel ? `正在下载中 ${modelDl.percent}%` : ''
   const micBlocked = status.mic === 'denied'
+  const modelMissing = status.model === 'missing'
   const startBlocked = readyStartBlocked(status, downloadingModel)
-  const startLabel = downloadingModel ? downloadLabel : micBlocked ? '先允许麦克风' : '开始录音'
+  // 模型没下时主按钮变成「下载语音模型」：用户口径是先下模型，不能静默退化成只录音频
+  const primaryDownloadsModel = modelMissing && !micBlocked && !downloadingModel
+  const primaryDisabled = startBlocked && !primaryDownloadsModel
+  const startLabel = downloadingModel ? downloadLabel : micBlocked ? '先允许麦克风' : modelMissing ? '下载语音模型' : '开始录音'
+  const primaryAction = primaryDownloadsModel ? onModel : onStart
 
   return <div className="pkg-gate-layer" role="dialog" aria-modal="true" aria-label="开始录音前检查">
     <button type="button" className="pkg-gate-mask" aria-label="关闭" onClick={onClose} />
@@ -52,7 +57,7 @@ export function RecordReady({ status, modelDl, onAllowMic, onOpenSettings, onBat
       <button type="button" className="pkg-gate-close" aria-label="关闭" onClick={onClose}><X size={18} /></button>
       <span className="pkg-gate-icon">{blocking ? <ShieldAlert size={26} /> : <Mic size={26} />}</span>
       <b>开始录音前，先过这 {visible.length} 项</b>
-      <p className="ready-how">{downloadingModel ? '模型正在后台下载，下载完再点开始录音。' : '点右边按钮，系统弹窗选「允许」；回来点开始录音。'}</p>
+      <p className="ready-how">{downloadingModel ? '模型正在后台下载，下载完再点开始录音，别退出 App。' : primaryDownloadsModel ? '语音模型还没下载，点「下载语音模型」开始下载（约 121MB），下载完这一项会打勾。' : '点右边按钮，系统弹窗选「允许」；回来点开始录音。'}</p>
       <ul className="ready-list">
         {visible.map(row => {
           const done = status[row.key] === 'ok'
@@ -68,7 +73,7 @@ export function RecordReady({ status, modelDl, onAllowMic, onOpenSettings, onBat
         })}
       </ul>
       <div className="pkg-gate-actions">
-        <button type="button" className="button button-primary" disabled={startBlocked} onClick={onStart}>{startLabel}</button>
+        <button type="button" className="button button-primary" disabled={primaryDisabled} onClick={primaryAction}>{startLabel}</button>
         <button type="button" className="button button-secondary" onClick={onClose}>先不录</button>
       </div>
     </section>

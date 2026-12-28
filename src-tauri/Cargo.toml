@@ -1,6 +1,6 @@
 [package]
 name = "udata-student"
-version = "0.1.9"
+version = "0.1.10"
 description = "U资料 - 学生课程学习应用"
 authors = ["yangzhisheng594-ux <yangzhisheng594@gmail.com>"]
 license = "MIT"
@@ -35,6 +35,13 @@ keyring = { version = "3.6.3", default-features = false, features = ["apple-nati
 
 # 安卓 release 体积优化：功能不变，只让编译器做更激进的去重/裁剪/去符号。
 # LTO 与 opt-level=z 需要全量重编一次，之后增量构建照常。
+# 调试包也做体积优化：debug=0 去调试信息、strip 去符号、opt-level=s 压缩体积。
+# 功能不变，只是生成的 libapp_lib.so 从 ~185MB 缩到几十分之一，装到手机测的是同一套逻辑。
+[profile.dev]
+debug = 0
+strip = "symbols"
+opt-level = "s"
+
 [profile.release]
 opt-level = "z"
 lto = true

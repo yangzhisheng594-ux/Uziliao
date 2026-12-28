@@ -2,6 +2,12 @@
 
 版本号规则：`主.次.修订`；Android `versionCode = 主×1000 + 次×100 + 修订`（0.1.0 → 100，0.1.1 → 101，0.1.2 → 102）。
 
+## 0.1.10 — 2026-12-28
+
+### 构建优化
+
+- 安装包瘦身：`Cargo.toml` 新增 `[profile.dev]`（`debug = 0`、`strip = "symbols"`、`opt-level = "s"`），Gradle debug 构建关闭 `isJniDebuggable` 并移除 `keepDebugSymbols`，去掉 `libapp_lib.so` 里上百 MB 的调试信息与符号；包名 `com.udata.study.debug` 和签名不变，可直接覆盖安装。
+
 ## 0.1.9 — 2026-12-28
 
 ### Bug 修复

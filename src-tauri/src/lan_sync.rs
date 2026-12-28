@@ -251,7 +251,7 @@ mod desktop {
     let mut dirty = false;
     for item in req.items {
       let key = format!("{}::{}", item.coll, item.id);
-      if !valid_coll(&item.coll) || item.id.is_empty() || item.id.len() > 200 {
+      if !valid_coll(&item.coll) || item.id.is_empty() || item.id.len() > 200 || item.id.chars().any(|c| c.is_whitespace() || c == ':') {
         rejected += 1;
         rejected_ids.push(key);
         continue;
@@ -521,6 +521,164 @@ mod desktop {
       }
     };
     Ok(json!({ "token": token, "baseUrl": format!("http://127.0.0.1:{}", st.port) }))
+  }
+
+  #[cfg(test)]
+  mod tests {
+    use super::*;
+
+    fn temp_state() -> State {
+      let dir = std::env::temp_dir().join(format!("lan-sync-test-{}", rand_hex(6)));
+      let _ = fs::create_dir_all(&dir);
+      State { dir, store: Store::default(), port: 39745, code: None }
+    }
+
+    fn pair(st: &mut State) -> String {
+      let code = format!("{:06}", rand_u64() % 1_000_000);
+      st.code = Some((code.clone(), now_ms() + CODE_TTL_MS));
+      let body = json!({ "code": code, "device": "测试手机" }).to_string();
+      let (status, res) = handle_pair(st, body.as_bytes());
+      assert_eq!(status, 200);
+      res["token"].as_str().unwrap().to_string()
+    }
+
+    fn push(st: &mut State, token: &str, items: Value) -> (u16, Value) {
+      let body = json!({ "items": items }).to_string();
+      handle_push(st, token, body.as_bytes())
+    }
+
+    fn pull(st: &State, token: &str, query: &str) -> (u16, Value) {
+      handle_pull(st, token, query)
+    }
+
+    #[test]
+    fn pair_code_is_one_time_and_checks_value_and_expiry() {
+      let mut st = temp_state();
+      st.code = Some(("123456".into(), now_ms() + CODE_TTL_MS));
+      let (s1, r1) = handle_pair(&mut st, br#"{"code":"000000","device":"x"}"#);
+      assert_eq!(s1, 403);
+      assert_eq!(r1["error"]["code"], "bad_code");
+      let (s2, r2) = handle_pair(&mut st, r#"{"code":"123456","device":"安卓手机"}"#.as_bytes());
+      assert_eq!(s2, 200);
+      assert!(r2["token"].as_str().unwrap().len() == 64);
+      // 用过的码作废
+      let (s3, _) = handle_pair(&mut st, br#"{"code":"123456","device":"x"}"#);
+      assert_eq!(s3, 400);
+      // 过期
+      st.code = Some(("654321".into(), now_ms() - 1));
+      let (s4, r4) = handle_pair(&mut st, br#"{"code":"654321","device":"x"}"#);
+      assert_eq!(s4, 410);
+      assert_eq!(r4["error"]["code"], "code_expired");
+    }
+
+    #[test]
+    fn push_and_pull_require_token() {
+      let mut st = temp_state();
+      let (s, r) = push(&mut st, "bogus", json!([]));
+      assert_eq!(s, 401);
+      assert_eq!(r["error"]["code"], "unauthorized");
+      let (ps, _) = pull(&st, "", "since=0");
+      assert_eq!(ps, 401);
+      // health 不需要鉴权，这里直接测 handle 层：未知 token 推不进去
+      assert!(st.store.items.is_empty());
+    }
+
+    #[test]
+    fn lww_push_conflict_rules_and_accepted_ids_cover_all_acknowledged() {
+      let mut st = temp_state();
+      let token = pair(&mut st);
+      let now = now_ms();
+      let (s, r) = push(&mut st, &token, json!([
+        { "coll": "todos", "id": "t1", "data": { "id": "t1", "title": "A" }, "updatedAt": now, "deleted": false },
+        { "coll": "todos", "id": "bad id", "data": {}, "updatedAt": now, "deleted": false },
+        { "coll": "bad coll!", "id": "x", "data": {}, "updatedAt": now, "deleted": false }
+      ]));
+      assert_eq!(s, 200);
+      assert_eq!(r["accepted"], 1);
+      assert_eq!(r["rejected"], 2);
+      assert_eq!(r["acceptedIds"], json!(["todos::t1"]));
+      assert_eq!(r["rejectedIds"].as_array().unwrap().len(), 2);
+
+      // 同 stamp 同内容重试 → 幂等接受（客户端才能对账），不新增版本
+      let stamp1 = st.store.items["todos::t1"].client_stamp;
+      let (_, r2) = push(&mut st, &token, json!([
+        { "coll": "todos", "id": "t1", "data": { "id": "t1", "title": "A" }, "updatedAt": stamp1, "deleted": false }
+      ]));
+      assert_eq!(r2["accepted"], 1);
+      assert_eq!(r2["acceptedIds"], json!(["todos::t1"]));
+
+      // 同 stamp 改内容 → 拒收
+      let (_, r3) = push(&mut st, &token, json!([
+        { "coll": "todos", "id": "t1", "data": { "id": "t1", "title": "B" }, "updatedAt": stamp1, "deleted": false }
+      ]));
+      assert_eq!(r3["rejected"], 1);
+      assert_eq!(st.store.items["todos::t1"].data["title"], "A");
+
+      // 更旧的 stamp → 拒收（不回退）
+      let (_, r4) = push(&mut st, &token, json!([
+        { "coll": "todos", "id": "t1", "data": { "id": "t1", "title": "C" }, "updatedAt": stamp1.saturating_sub(1), "deleted": false }
+      ]));
+      assert_eq!(r4["rejected"], 1);
+
+      // 更新的 stamp → 接受并覆盖
+      let (_, r5) = push(&mut st, &token, json!([
+        { "coll": "todos", "id": "t1", "data": { "id": "t1", "title": "D" }, "updatedAt": stamp1 + 5, "deleted": false }
+      ]));
+      assert_eq!(r5["accepted"], 1);
+      assert_eq!(st.store.items["todos::t1"].data["title"], "D");
+    }
+
+    #[test]
+    fn pull_since_and_compound_cursor_page_without_loss_or_duplicates() {
+      let mut st = temp_state();
+      let token = pair(&mut st);
+      let now = now_ms();
+      // 第 1 轮：推 3 条
+      push(&mut st, &token, json!([
+        { "coll": "todos", "id": "a", "data": { "id": "a" }, "updatedAt": now, "deleted": false },
+        { "coll": "todos", "id": "b", "data": { "id": "b" }, "updatedAt": now, "deleted": false },
+        { "coll": "todos", "id": "c", "data": { "id": "c" }, "updatedAt": now, "deleted": false }
+      ]));
+      let (_, all) = pull(&st, &token, "since=0&limit=100");
+      assert_eq!(all["items"].as_array().unwrap().len(), 3);
+      assert_eq!(all["hasMore"], false);
+      let high = all["serverTime"].as_u64().unwrap();
+
+      // 再来一条（墓碑）并分页 limit=2 翻两页
+      push(&mut st, &token, json!([
+        { "coll": "todos", "id": "b", "data": {}, "updatedAt": now + 10, "deleted": true }
+      ]));
+      // 服务端按「coll::id」只存每个条目的最新状态（不是操作流水）：b 的旧版本已被墓碑覆盖，全量只剩 a、c、b墓碑 三条
+      let (_, p1) = pull(&st, &token, "since=0&limit=2");
+      assert_eq!(p1["items"].as_array().unwrap().len(), 2);
+      assert_eq!(p1["hasMore"], true);
+      let q = format!("since=0&limit=2&pageSince={}&afterSeq={}", p1["lastUpdatedAt"].as_u64().unwrap(), p1["lastSeq"].as_u64().unwrap());
+      let (_, p2) = pull(&st, &token, &q);
+      let ids: Vec<String> = p2["items"].as_array().unwrap().iter().map(|it| format!("{}::{}", it["coll"].as_str().unwrap(), it["id"].as_str().unwrap())).collect();
+      // 墓碑（后推）必然排在最后，第二页只接着吐它，不重不漏
+      assert_eq!(ids, vec!["todos::b".to_string()]);
+      assert_eq!(p2["hasMore"], false);
+      assert!(p2["items"].as_array().unwrap()[0]["deleted"].as_bool().unwrap());
+
+      // 用高水位 since 拉增量：只剩新墓碑那条（旧版本号 <= high 的不再返回）
+      let (_, inc) = pull(&st, &token, &format!("since={high}&limit=100"));
+      let inc_item = &inc["items"].as_array().unwrap()[0];
+      assert_eq!(inc_item["id"], "b");
+      assert_eq!(inc_item["deleted"], true);
+      assert_eq!(inc["items"].as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn future_client_clock_is_clamped() {
+      let mut st = temp_state();
+      let token = pair(&mut st);
+      let far = now_ms() + 10_000_000;
+      push(&mut st, &token, json!([
+        { "coll": "todos", "id": "f", "data": { "id": "f" }, "updatedAt": far, "deleted": false }
+      ]));
+      let stored = st.store.items["todos::f"].client_stamp;
+      assert!(stored <= now_ms() + 60_000 + 50);
+    }
   }
 }
 

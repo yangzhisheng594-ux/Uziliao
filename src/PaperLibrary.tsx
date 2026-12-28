@@ -21,6 +21,7 @@ import { addNote, addReply, notesFor, readSeedExtra, removeNote, removeReply, se
 import { useGridCols, nextGridCols } from './lib/gridDensity'
 import { openExternal, validNetdiskUrl } from './lib/links'
 import { useCoverPreload } from './lib/coverPrefs'
+import { PINYIN_INDEX_LETTERS, groupByPinyin } from './lib/pinyinIndex'
 import './PaperLibrary.css'
 
 type FilterId = 'all' | 'original' | 'answer' | 'drill' | PaperType
@@ -965,6 +966,53 @@ export function PaperLibrary({ onActiveChange, query: queryProp, onQuery }: { on
   const [layout, setLayout] = useState<PaperLayout>('list')
   const [filterOpen, setFilterOpen] = useState(false)
   const [gridCols, setGridCols] = useGridCols()
+  const [activeLetter, setActiveLetter] = useState('')
+  const [isIndexDragging, setIsIndexDragging] = useState(false)
+  const indexRailRef = useRef<HTMLDivElement | null>(null)
+  const indexingRef = useRef(false)
+  const dragLetterRef = useRef('')
+  const jumpToLetter = useCallback((letter: string) => {
+    const target = document.getElementById(`paper-group-${letter}`)
+    if (!target) return
+    // 手机端顶栏隐藏，桌面端顶栏 sticky 62px，跳转后别把分组标题压在顶栏下面
+    const topOffset = window.innerWidth <= 760 ? 12 : 72
+    const top = target.getBoundingClientRect().top + window.scrollY - topOffset
+    window.scrollTo({ top: Math.max(0, top), behavior: 'auto' })
+    setActiveLetter(letter)
+  }, [])
+  const letterAtPointer = (clientY: number): string | null => {
+    const rail = indexRailRef.current
+    if (!rail) return null
+    const rect = rail.getBoundingClientRect()
+    if (!rect.height) return null
+    const ratio = Math.min(0.9999, Math.max(0, (clientY - rect.top) / rect.height))
+    return PINYIN_INDEX_LETTERS[Math.floor(ratio * PINYIN_INDEX_LETTERS.length)] ?? null
+  }
+  const startIndexDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+    const letter = letterAtPointer(event.clientY)
+    if (!letter) return
+    event.preventDefault()
+    event.currentTarget.setPointerCapture(event.pointerId)
+    indexingRef.current = true
+    setIsIndexDragging(true)
+    dragLetterRef.current = letter
+    jumpToLetter(letter)
+  }
+  const moveIndexDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!indexingRef.current) return
+    event.preventDefault()
+    const letter = letterAtPointer(event.clientY)
+    if (!letter || letter === dragLetterRef.current) return
+    dragLetterRef.current = letter
+    jumpToLetter(letter)
+  }
+  const stopIndexDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!indexingRef.current) return
+    indexingRef.current = false
+    dragLetterRef.current = ''
+    setIsIndexDragging(false)
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
+  }
   // 真题列表由网盘索引派生：远端索引更新后这里自动重渲染
   const { items: indexItems } = useExamIndex()
   const [localPapers, setLocalPapers] = useState<LocalPaper[]>([])
@@ -1010,6 +1058,7 @@ export function PaperLibrary({ onActiveChange, query: queryProp, onQuery }: { on
 
   const go = (next: View) => {
     setView(next)
+    setActiveLetter('')
     onActiveChange?.(next.kind !== 'home')
   }
 
@@ -1044,24 +1093,13 @@ export function PaperLibrary({ onActiveChange, query: queryProp, onQuery }: { on
       .slice(0, 12)
     : []
 
-  // 一页固定两行；列数变了每页容量跟着变，多出来的资料必须切到下一页，
-  // 否则 7 份只显示 6 张、切 4/5 列后直接被 overflow 裁掉。
-  const tianPages = useMemo(() => {
-    const perPage = Math.max(1, gridCols * 2)
-    const pages: PaperDoc[][] = []
-    if (query.trim()) {
-      for (let start = 0; start < docHits.length; start += perPage) pages.push(docHits.slice(start, start + perPage))
-      return pages.length ? pages : [[]]
-    }
-    // 第一页给大加号卡片留一格，像书架一样直接点加号导入；不额外多出只放加号的空白页
-    const firstCapacity = Math.max(0, perPage - 1)
-    if (docHits.length <= firstCapacity) pages.push(docHits)
-    else {
-      pages.push(docHits.slice(0, firstCapacity))
-      for (let start = firstCapacity; start < docHits.length; start += perPage) pages.push(docHits.slice(start, start + perPage))
-    }
-    return pages.length ? pages : [[]]
-  }, [docHits, gridCols, query])
+  const hasQuery = Boolean(query.trim())
+  // 列表按课程拼音首字母 A→Z 分组，和微信联系人一样用右侧字母条快速跳转
+  const letterGroups = hasQuery ? [] : groupByPinyin(docHits, doc => doc.course)
+  const availableLetters = new Set(letterGroups.map(group => group.letter))
+  const showIndex = !hasQuery && letterGroups.length > 1
+  const isFiltered = hasQuery || filter !== 'all'
+  const countText = isFiltered ? `显示 ${docHits.length} / 共 ${docs.length} 份` : `共 ${docs.length} 份`
 
   if (view.kind === 'doc') {
     return <PaperDocPage
@@ -1097,24 +1135,46 @@ export function PaperLibrary({ onActiveChange, query: queryProp, onQuery }: { on
     <button type="button" className="button button-secondary" onClick={() => setImportOpen(true)}><Plus size={15} />导入真题</button>
   </div>
 
-  return <div className="paper-home">
+  const gridStyle = { gridTemplateColumns: `repeat(${gridCols}, minmax(0, 1fr))` }
+
+  return <div className={`paper-home${showIndex ? ' has-alpha-index' : ''}`}>
     {toolsSlot ? createPortal(tools, toolsSlot) : tools}
 
-    {!docHits.length && !query.trim()
+    {!docs.length
       ? emptyState
-      : layout === 'tian'
-        ? <div className="paper-doc-tian-scroll">
-          {tianPages.map((page, pageIndex) => <section className="paper-doc-tian-page" key={pageIndex}>
-            <div className="paper-doc-tian-grid" style={{ gridTemplateColumns: `repeat(${gridCols}, minmax(0, 1fr))` }}>
-              {page.map(doc => <DocCover key={doc.id} doc={doc} onClick={() => go({ kind: 'doc', doc })} />)}
-              {pageIndex === 0 && !query.trim() && <button type="button" className="paper-add-tile" onClick={() => setImportOpen(true)} aria-label="导入真题"><Plus size={42} strokeWidth={1.2} /></button>}
-            </div>
-          </section>)}
+      : <>
+        <div className="paper-index-summary">
+          <span>{hasQuery ? `搜索命中 ${docHits.length} 份` : '按拼音 A–Z 排序'}</span>
+          <b>{countText}</b>
         </div>
-        : <div className="paper-doc-list">
-          {docHits.map(doc => <DocRow key={doc.id} doc={doc} onClick={() => go({ kind: 'doc', doc })} />)}
-          {!query.trim() && <button type="button" className="paper-add-row" onClick={() => setImportOpen(true)} aria-label="导入真题"><Plus size={26} strokeWidth={1.4} /></button>}
-        </div>}
+
+        {!docHits.length
+          ? <p className="paper-no-hit">{hasQuery ? '没有匹配的资料' : '当前筛选下没有资料'}</p>
+          : hasQuery
+            ? layout === 'tian'
+              ? <div className="paper-doc-tian-grid paper-alpha-grid" style={gridStyle}>
+                  {docHits.map(doc => <DocCover key={doc.id} doc={doc} onClick={() => go({ kind: 'doc', doc })} />)}
+                </div>
+              : <div className="paper-doc-list">
+                  {docHits.map(doc => <DocRow key={doc.id} doc={doc} onClick={() => go({ kind: 'doc', doc })} />)}
+                </div>
+            : <div className="paper-alpha-groups">
+                {letterGroups.map((group, groupIndex) => <section className="paper-letter-group" id={`paper-group-${group.letter}`} key={group.letter}>
+                  <header className="paper-letter-head"><span>{group.letter}</span><small>{group.items.length} 份</small></header>
+                  {layout === 'tian'
+                    ? <div className="paper-doc-tian-grid paper-alpha-grid" style={gridStyle}>
+                        {group.items.map(doc => <DocCover key={doc.id} doc={doc} onClick={() => go({ kind: 'doc', doc })} />)}
+                        {groupIndex === letterGroups.length - 1 && <button type="button" className="paper-add-tile" onClick={() => setImportOpen(true)} aria-label="导入真题"><Plus size={42} strokeWidth={1.2} /></button>}
+                      </div>
+                    : <div className="paper-doc-list">
+                        {group.items.map(doc => <DocRow key={doc.id} doc={doc} onClick={() => go({ kind: 'doc', doc })} />)}
+                      </div>}
+                </section>)}
+                {layout === 'list' && <button type="button" className="paper-add-row" onClick={() => setImportOpen(true)} aria-label="导入真题"><Plus size={26} strokeWidth={1.4} /></button>}
+              </div>}
+
+        <footer className="paper-index-footer">{isFiltered ? `显示 ${docHits.length} 份，共 ${docs.length} 份` : `共 ${docs.length} 份 · 已到底`}</footer>
+      </>}
 
     {query.trim() && <section className="paper-search-result">
       <header><SlidersHorizontal size={15} /><b>题目命中 {questionHits.length ? `${questionHits.length}${questionHits.length === 12 ? '+' : ''}` : '0'}</b></header>
@@ -1165,5 +1225,28 @@ export function PaperLibrary({ onActiveChange, query: queryProp, onQuery }: { on
         // 导入完直接回到这张卷子：封面、开始复习、按题型练，和原来一样
         go({ kind: 'doc', doc: localPaperToDoc(paper) })
       }} />}
+
+    {showIndex && !filterOpen && !importOpen && createPortal(<nav
+      ref={indexRailRef}
+      className="paper-alpha-rail"
+      aria-label="按拼音首字母快速定位"
+      onPointerDown={startIndexDrag}
+      onPointerMove={moveIndexDrag}
+      onPointerUp={stopIndexDrag}
+      onPointerCancel={stopIndexDrag}
+    >
+      {PINYIN_INDEX_LETTERS.map(letter => {
+        const hasLetter = availableLetters.has(letter)
+        return <button
+          type="button"
+          key={letter}
+          className={`paper-alpha-letter${activeLetter === letter ? ' is-active' : ''}${hasLetter ? '' : ' is-empty'}`}
+          aria-label={`跳到 ${letter} 开头的资料`}
+          aria-disabled={!hasLetter}
+          onClick={() => { if (hasLetter) jumpToLetter(letter) }}
+        >{letter}</button>
+      })}
+    </nav>, document.body)}
+    {showIndex && isIndexDragging && activeLetter && !filterOpen && !importOpen && createPortal(<div className="paper-alpha-bubble" aria-hidden="true">{activeLetter}</div>, document.body)}
   </div>
 }

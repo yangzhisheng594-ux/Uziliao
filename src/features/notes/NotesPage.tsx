@@ -1,0 +1,12 @@
+import { useState } from 'react'
+import { ArrowDownUp, FileText, Plus, Search, X } from 'lucide-react'
+import type { DocumentRecord, NoteRecord } from '../../lib/storage'
+import { PageHeading } from '../library/PageHeading'
+import { EmptyState } from '../library/EmptyState'
+import { formatDate } from '../library/libraryUtils'
+
+export function NotesPage({ notes, documents, onCreate, onEdit, onDelete, onExport, onOpenAnchor }: { notes: NoteRecord[]; documents: DocumentRecord[]; onCreate: () => void; onEdit: (note: NoteRecord) => void; onDelete: (note: NoteRecord) => void; onExport: (note: NoteRecord) => void; onOpenAnchor: (note: NoteRecord) => void }) {
+  const [query, setQuery] = useState('')
+  const filtered = notes.filter(note => `${note.title} ${note.content}`.toLowerCase().includes(query.toLowerCase()))
+  return <section><PageHeading title="我的笔记" actions={<button type="button" className="button button-primary" onClick={onCreate}><Plus size={16} />新建笔记</button>} /><label className="notes-search"><Search size={16} /><input value={query} maxLength={100} aria-label="搜索笔记" onChange={event => setQuery(event.target.value)} placeholder="搜索笔记内容" /></label>{filtered.length ? <div className="notes-list">{filtered.map(note => { const document = documents.find(item => item.id === note.documentId); const anchorLabel = note.anchor ? note.anchor.kind === 'pdf' ? `第 ${note.anchor.page ?? 1} 页` : note.anchor.kind === 'epub' ? `第 ${(note.anchor.chapter ?? 0) + 1} 节` : '正文' : ''; return <article className="note-row" key={note.id}><button type="button" className="note-row-main" onClick={() => onEdit(note)}><span className="note-row-icon"><FileText size={17} /></span><span><b>{note.title}</b><small>{note.content ? note.content.slice(0, 120) : '正文还没写'}{document && ` · 关联 ${document.name}`}</small></span></button>{note.anchor && document && <button type="button" className="note-anchor-jump" title="跳到笔记锚点" onClick={() => onOpenAnchor(note)}>{anchorLabel}</button>}<time>{formatDate(note.updatedAt)}</time><button type="button" className="icon-button note-export" title="导出 Markdown" aria-label="导出 Markdown" onClick={() => onExport(note)}><ArrowDownUp size={16} /></button><button type="button" className="icon-button note-delete" title="删除笔记" aria-label="删除笔记" onClick={() => onDelete(note)}><X size={16} /></button></article> })}</div> : <EmptyState title={query ? '没找到相关笔记' : '还没有笔记'} action={onCreate} label="新建笔记" icon="note" />}</section>
+}

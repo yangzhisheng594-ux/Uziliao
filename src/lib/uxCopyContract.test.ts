@@ -56,7 +56,8 @@ describe('界面文案契约：不写教程、不摆术语', () => {
 
 describe('交互契约：按钮必须让人看懂', () => {
   it('资料库的排列切换必须是汉字，书架保持原来的图标工具栏不被顺手改掉', () => {
-    const source = read('src/App.tsx')
+    // 资料库/书架组件已从 App.tsx 拆到 features/library，契约检查跟着组件走
+    const source = ['src/App.tsx', 'src/features/library/HomePage.tsx', 'src/features/library/DocumentsShelf.tsx', 'src/features/library/DocumentCollection.tsx'].map(read).join('\n')
     const blocks = [...source.matchAll(/className="view-switch"[^>]*>([\s\S]*?)<\/div>/g)].map(match => match[1])
     expect(blocks.length).toBeGreaterThanOrEqual(1)
     for (const block of blocks) {

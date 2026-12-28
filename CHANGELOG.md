@@ -2,6 +2,16 @@
 
 版本号规则：`主.次.修订`；Android `versionCode = 主×1000 + 次×100 + 修订`（0.1.0 → 100，0.1.1 → 101，0.1.2 → 102）。
 
+## 0.1.11 — 2026-12-28
+
+### 工程减负
+
+- `App.tsx` 从 2786 行降到 1268 行，只保留应用壳、导航与状态编排；页面按领域拆到 `src/features/`：
+  - `features/library/`：`HomePage`、`DocumentsShelf`、`DocumentCollection`、`DocumentTile`、`TrashPage`、`LocalDocsDialog`、`ImportPage`、`EmptyState`、`PageHeading`、`useDocumentSelection`、`DocumentSelectionBar`、`useGridReorder`、`libraryUtils`。
+  - `features/courses/CoursesPage.tsx`（含雨课堂导入与课表占位）、`features/notes/NotesPage.tsx`、`features/reader/Reader.tsx`。
+- 公共提示 `showComingSoon` 提到 `src/lib/comingSoon.ts`；封面任务队列/格式化工具收进 `features/library/libraryUtils.ts`。
+- 删除从未被引用的旧答题组件 `QuizRunner.tsx` 及其 smoke test；交互契约测试改为按拆分后的文件校验。
+
 ## 0.1.10 — 2026-12-28
 
 ### 构建优化

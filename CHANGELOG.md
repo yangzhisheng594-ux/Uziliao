@@ -2,6 +2,12 @@
 
 版本号规则：`主.次.修订`；Android `versionCode = 主×1000 + 次×100 + 修订`（0.1.0 → 100，0.1.1 → 101，0.1.2 → 102）。
 
+## 0.1.15 — 2026-12-28
+
+### 修复
+
+- Android 主界面固定竖屏（Manifest screenOrientation=portrait，MainActivity 在创建与切回前台时都锁定 SCREEN_ORIENTATION_PORTRAIT），手机轻微倾斜不再自动旋转成横屏。
+- 版本号 0.1.15，Android versionCode 115。
 ## 0.1.14 — 2026-12-28
 
 ### 商用化收尾（邮箱验证 / 轻量资料共享 / 每日备份）

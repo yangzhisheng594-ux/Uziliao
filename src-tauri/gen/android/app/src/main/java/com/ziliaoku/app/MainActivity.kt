@@ -1108,10 +1108,8 @@ class MainActivity : TauriActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     Diagnostics.install(applicationContext)
     enableEdgeToEdge()
-    // 方向交给用户自己的系统设置：FULL_USER = 跟随系统自动旋转开关，
-    // 用户锁竖屏就竖屏，用户开自动旋转就横竖都能看。App 不替用户做决定。
-    // （原来钉 PORTRAIT，导致横屏阅读、双页对开这些功能在手机上根本用不了。）
-    requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+    // 主界面固定竖屏，避免手机轻微倾斜就被系统自动旋转成横屏。
+    requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
     // 打不开的白屏只能靠 DevTools 看；release 里不再开启远程调试，
     // 仅 debug 构建保留这条排障通道。
     android.webkit.WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
@@ -1144,7 +1142,7 @@ class MainActivity : TauriActivity() {
     }
   }
 
-  /** 从别的应用切回来时 ROM 会重置方向请求；重新交还给用户的系统设置，不强制任何方向。 */
+  /** 从别的应用切回来时 ROM 会重置方向请求；重新锁回竖屏。 */
   override fun onResume() {
     super.onResume()
     com.ziliaoku.app.floating.FloatingBallService.setAppForeground(true)
@@ -1159,8 +1157,8 @@ class MainActivity : TauriActivity() {
           ?: com.ziliaoku.app.floating.FloatingBallLogic.STYLE_MIKA,
       )
     }
-    if (requestedOrientation != android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER) {
-      requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+    if (requestedOrientation != android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT) {
+      requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
     }
     // 从系统电池白名单/通知设置页返回时也刷新前端权限徽标（不仅限于运行时权限弹窗回调）
     webViewRef?.postDelayed({

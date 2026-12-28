@@ -13,6 +13,7 @@ import { formatGroups } from './lib/readerFormats'
 import { nativeBuildInfo } from './lib/buildInfo'
 import { UpdatePanel } from './UpdatePanel'
 import { DeviceSyncPanel } from './components/DeviceSyncPanel'
+import { CloudAccountPanel } from './components/CloudAccountPanel'
 import GeekCustomizePage from './GeekCustomizePage'
 import { PrivacyBody, GuideBody } from './PrivacyPage'
 import { DiagnosticsFold } from './DiagnosticsFold'
@@ -279,6 +280,8 @@ export function SettingsPage({
       </button>
       {backupStatus && <div className={`settings-row${backupCritical ? ' backup-critical' : ''}`}><span className="settings-row-text"><span className="settings-note" role={backupCritical ? 'alert' : 'status'}>{backupStatus}</span></span></div>}
     </div>
+
+    <CloudAccountPanel />
 
     <DeviceSyncPanel />
 

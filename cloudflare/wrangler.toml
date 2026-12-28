@@ -1,0 +1,9 @@
+name = "uziliao-api"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "uziliao-db"
+database_id = "e5c962ed-f2ef-4352-9393-7eba6fb9ca61"

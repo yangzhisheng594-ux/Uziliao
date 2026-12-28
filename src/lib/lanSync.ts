@@ -6,6 +6,7 @@
  */
 import { invoke } from '@tauri-apps/api/core'
 import { readCloudSettings, readCloudToken, writeCloudSettings, writeCloudToken, clearCloudToken } from './cloud/cloudClient'
+import { clearCloudAccount, readCloudAccount } from './cloud/cloudAccount'
 import { runCloudSyncNow, type SyncRunReport } from './cloud/cloudSyncRunner'
 import { isAndroidUA, isTauriEnv } from './floatingBall'
 
@@ -77,6 +78,7 @@ export async function pairWithComputer(rawBase: string, rawCode: string, deviceN
   }
   const token = typeof data.token === 'string' ? data.token : ''
   if (!token) throw new Error('电脑返回异常：没拿到设备凭证，请重试')
+  clearCloudAccount()
   writeCloudToken(token)
   writeCloudSettings({ ...readCloudSettings(), baseUrl: base })
   const name = typeof data.deviceName === 'string' ? data.deviceName : deviceName
@@ -86,6 +88,7 @@ export async function pairWithComputer(rawBase: string, rawCode: string, deviceN
 /** 桌面端：把本机直接绑成自己的同步设备（不占给手机用的配对码） */
 export async function bindSelfAndSync(): Promise<SyncRunReport> {
   const res = await invoke<{ token: string; baseUrl: string }>('lan_sync_pair_self')
+  clearCloudAccount()
   writeCloudToken(res.token)
   writeCloudSettings({ ...readCloudSettings(), baseUrl: res.baseUrl })
   return runCloudSyncNow()
@@ -93,7 +96,8 @@ export async function bindSelfAndSync(): Promise<SyncRunReport> {
 
 export function syncStatusText(): { paired: boolean; baseUrl: string } {
   const s = readCloudSettings()
-  return { paired: Boolean(s.baseUrl && readCloudToken()), baseUrl: s.baseUrl }
+  const cloudMode = Boolean(readCloudAccount())
+  return { paired: Boolean(!cloudMode && s.baseUrl && readCloudToken()), baseUrl: s.baseUrl }
 }
 
 export function unpairComputer(): void {

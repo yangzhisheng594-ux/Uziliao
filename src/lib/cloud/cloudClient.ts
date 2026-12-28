@@ -9,6 +9,8 @@ import { readJson, writeJson, removeKey } from '../safeStorage'
 
 export const CLOUD_TOKEN_KEY = 'zlk.cloud.token.v1'
 export const CLOUD_SETTINGS_KEY = 'zlk.cloud.settings.v1'
+/** 免费云后端（Cloudflare Workers + D1）；自定义域名比 workers.dev 在国内更稳 */
+export const CLOUD_API_BASE = 'https://api.aijiayouzhan.com'
 
 export type CloudSettings = {
   baseUrl: string
@@ -35,7 +37,7 @@ export function readCloudToken(): string { return readJson<string>(CLOUD_TOKEN_K
 export function writeCloudToken(token: string): void { writeJson(CLOUD_TOKEN_KEY, token) }
 export function clearCloudToken(): void { removeKey(CLOUD_TOKEN_KEY) }
 
-export type CloudUser = { id: string; username: string; nickname: string }
+export type CloudUser = { id: string; username: string; email?: string; nickname: string }
 
 export type CloudPost = {
   id: string
@@ -91,7 +93,7 @@ export class CloudClient {
 
   private base(): string {
     const base = readCloudSettings().baseUrl
-    if (!base) throw new CloudApiError(0, 'not_configured', '还没配置云端服务器地址：在「云端中心 → 服务器设置」填入你的服务器地址（如 https://cloud.你的域名.com）')
+    if (!base) throw new CloudApiError(0, 'not_configured', '还没配置云端服务器地址：到「设置 → 云同步（可选登录）」登录云账号，或填入服务器地址')
     return base
   }
 
@@ -134,13 +136,13 @@ export class CloudClient {
 
   health() { return this.request<{ ok: boolean; modelConfigured: boolean; voiceprintConfigured: boolean }>('GET', '/api/health', { auth: false, timeoutMs: 8_000 }) }
 
-  async register(username: string, password: string, nickname?: string) {
-    const data = await this.request<{ token: string; user: CloudUser }>('POST', '/api/auth/register', { body: { username, password, nickname }, auth: false })
+  async register(email: string, password: string, nickname?: string) {
+    const data = await this.request<{ token: string; user: CloudUser }>('POST', '/api/auth/register', { body: { email, password, nickname }, auth: false })
     writeCloudToken(data.token)
     return data
   }
-  async login(username: string, password: string) {
-    const data = await this.request<{ token: string; user: CloudUser }>('POST', '/api/auth/login', { body: { username, password }, auth: false })
+  async login(email: string, password: string) {
+    const data = await this.request<{ token: string; user: CloudUser }>('POST', '/api/auth/login', { body: { email, password }, auth: false })
     writeCloudToken(data.token)
     return data
   }

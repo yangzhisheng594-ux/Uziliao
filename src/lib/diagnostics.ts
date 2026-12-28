@@ -6,6 +6,9 @@
  * 为什么不用 console 全量：WebView 的 console 拿不到历史，翻不回去。
  */
 
+import { CLOUD_API_BASE } from './cloud/cloudClient'
+import { nativeBuildInfo } from './buildInfo'
+
 const KEY = 'zlk-diag-v1'
 const MAX_ENTRIES = 60
 /** 只留最近 7 天：诊断是给「刚出的事」用的，陈年日志没价值，还占地方。 */
@@ -18,6 +21,61 @@ export type DiagKind = 'js' | 'promise' | 'console' | 'slow'
 export type DiagEntry = { at: number; kind: DiagKind; message: string }
 
 let installed = false
+let nativeCrashChecked = false
+const reportedKeys = new Set<string>()
+const MAX_AUTO_REPORTS_PER_SESSION = 5
+
+async function sendCrashPayload(payload: Record<string, unknown>): Promise<boolean> {
+  try {
+    const res = await fetch(`${CLOUD_API_BASE}/api/crash/report`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      keepalive: true,
+    })
+    return res.ok
+  } catch { return false }
+}
+
+/** 把当前本地诊断摘要 + 报错主动发到云端，由服务端转发企业微信群机器人；失败静默，不影响本地使用。 */
+export async function reportCrashNow(message: string, stack = '', detailOverride?: string): Promise<boolean> {
+  const cleanMessage = String(message || '未知错误').slice(0, 500)
+  const cleanStack = String(stack || '').slice(0, 1800)
+  const detail = (detailOverride ?? readDiagnostics().slice(0, 8).map(item => {
+    const time = new Date(item.at).toISOString().slice(11, 19)
+    return `[${time}][${item.kind}] ${item.message}`
+  }).join('\n')).slice(0, 1800)
+  let appVersion = __APP_VERSION__
+  try { appVersion = nativeBuildInfo()?.versionName || appVersion } catch { /* 忽略 */ }
+  let platform = 'unknown'
+  try { platform = `${navigator.userAgent || 'unknown'} | ${navigator.platform || ''}` } catch { /* 忽略 */ }
+  return sendCrashPayload({
+    appVersion,
+    platform: platform.slice(0, 120),
+    message: cleanMessage,
+    stack: cleanStack,
+    detail,
+    ts: Date.now(),
+  })
+}
+
+function autoCrashReport(message: string, stack = '') {
+  const cleanMessage = String(message || '').slice(0, 500)
+  const key = `${cleanMessage.slice(0, 160)}|${String(stack || '').slice(0, 120)}`
+  if (!cleanMessage || reportedKeys.has(key) || reportedKeys.size >= MAX_AUTO_REPORTS_PER_SESSION) return
+  reportedKeys.add(key)
+  void reportCrashNow(cleanMessage, stack)
+}
+
+async function reportPendingNativeCrash() {
+  if (nativeCrashChecked) return
+  nativeCrashChecked = true
+  let native = ''
+  try { native = nativeReport() || '' } catch { native = '' }
+  if (!native.trim()) return
+  const ok = await reportCrashNow('上次异常退出/原生崩溃', '', native)
+  if (ok) clearNativeCrash()
+}
 
 function read(): DiagEntry[] {
   try {
@@ -69,6 +127,7 @@ export function installDiagnostics() {
   // 启动先扫一遍，之后每天扫一次：只留 7 天内、最多 60 条，不用用户操心
   pruneDiagnostics()
   window.setInterval(() => pruneDiagnostics(), 86400_000)
+  window.setTimeout(() => void reportPendingNativeCrash(), 1500)
 
   window.addEventListener('error', event => {
     const target = event.target as (EventTarget & { tagName?: string }) | null
@@ -77,12 +136,16 @@ export function installDiagnostics() {
       push('js', `${target.tagName} 加载失败：${(target as HTMLImageElement).src || ''}`)
       return
     }
-    push('js', `${event.message || '脚本错误'} @ ${event.filename || '?'}:${event.lineno || 0}`)
+    const message = `${event.message || '脚本错误'} @ ${event.filename || '?'}:${event.lineno || 0}`
+    push('js', message)
+    autoCrashReport(message, (event.error as { stack?: string } | undefined)?.stack || '')
   }, true)
 
   window.addEventListener('unhandledrejection', event => {
-    const reason = event.reason as { message?: string } | string | undefined
-    push('promise', typeof reason === 'string' ? reason : reason?.message || String(reason))
+    const reason = event.reason as { message?: string; stack?: string } | string | undefined
+    const message = typeof reason === 'string' ? reason : reason?.message || String(reason)
+    push('promise', message)
+    autoCrashReport(message, typeof reason === 'object' && reason ? reason.stack || '' : '')
   })
 
   const nativeError = console.error.bind(console)

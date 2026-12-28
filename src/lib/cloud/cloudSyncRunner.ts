@@ -156,6 +156,7 @@ async function runCloudSyncInner(): Promise<SyncRunReport> {
   const plan = computeSyncPlan({ localByColl, meta, pulled: pulledRes.items, nowMs: Date.now() })
 
   let pushed = 0
+  let pushServerTime = 0
   const allAcceptedIds: string[] = []
   let legacyNoAckList = false
   if (plan.pushItems.length) {
@@ -163,12 +164,13 @@ async function runCloudSyncInner(): Promise<SyncRunReport> {
       const batch = plan.pushItems.slice(i, i + 500)
       const pushRes = await cloudClient.syncPush(batch)
       pushed += pushRes.accepted || 0
+      pushServerTime = Math.max(pushServerTime, pushRes.serverTime || 0)
       if (Array.isArray(pushRes.acceptedIds)) allAcceptedIds.push(...pushRes.acceptedIds)
       else legacyNoAckList = true
     }
   }
   const reconciled = reconcilePushedMeta(meta, plan.nextMeta, plan.pushItems, allAcceptedIds, legacyNoAckList)
-  const serverTime = pulledRes.serverTime || Date.now()
+  const serverTime = Math.max(pulledRes.serverTime || 0, pushServerTime) || Date.now()
 
   // 写回前先重读当前本地行，保护同步 HTTP 期间用户做的在途编辑
   const freshCurrent = await readLocalRows()

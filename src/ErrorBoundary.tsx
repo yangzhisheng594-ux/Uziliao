@@ -1,4 +1,5 @@
 import { Component, Fragment, type ErrorInfo, type ReactNode } from 'react'
+import { reportCrashNow } from './lib/diagnostics'
 
 /**
  * ErrorBoundary —— 第三方组件 / 重模块的兜底。
@@ -8,7 +9,7 @@ import { Component, Fragment, type ErrorInfo, type ReactNode } from 'react'
  * 用户只会说「打不开」。有了边界，坏掉的只是那一块，其余照常能用。
  *
  * 设计上克制：
- * - 不联网上报，只 console.error，方便你在开发工具里翻
+ * - 只把错误摘要上报到自己的免费后端（服务端转发企业微信机器人），不上传用户内容
  * - 「重试」只重建子树，不清空页面其他状态（用户没保存的稿子还在）
  * - 「刷新页面」才走 location.reload()
  */
@@ -35,6 +36,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error(`[ErrorBoundary] ${this.props.label ?? '组件'} 渲染失败：`, error, info.componentStack)
+    void reportCrashNow(`[${this.props.label ?? '组件'}] ${error.message || error.name}`, `${error.stack || ''}\n${info.componentStack || ''}`)
   }
 
   private retry = () => {

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { AlertTriangle, X } from 'lucide-react'
+import { useBackLayer } from '../lib/backLayer'
 import './PkgGate.css'
 
 /**
@@ -17,6 +18,9 @@ export function ConfirmSheet({ title, body, confirmText = '删除', cancelText =
   onClose: () => void
 }) {
   const dialogRef = useRef<HTMLElement | null>(null)
+
+  // 安卓返回键 / Esc：确认框在最顶层，按返回等同点「取消」，不把底下的页面一起退掉
+  useBackLayer(true, onClose)
 
   // B099：焦点陷阱 + Esc 关闭 + 关闭后焦点还给触发按钮
   useEffect(() => {

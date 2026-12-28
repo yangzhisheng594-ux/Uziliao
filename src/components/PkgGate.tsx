@@ -4,6 +4,7 @@ import { DownloadCloud, X } from 'lucide-react'
 import {
   activatePackage, activePackageDownload, cancelPackageDownload, downloadPackage, loadManifest, packageInstalled, type PkgKey,
 } from '../lib/pkgManager'
+import { useBackLayer } from '../lib/backLayer'
 import './PkgGate.css'
 
 function formatMb(bytes: number) { return `${Math.max(1, Math.round(bytes / 1048576))}MB` }
@@ -42,6 +43,8 @@ export function PkgGate({ pkg, onDone, onClose }: { pkg: PkgKey; onDone: () => v
     if (running.current) { running.current = false; void cancelPackageDownload() }
     onClose()
   }
+  // 返回键等同点关闭：下载中会先取消并保留已下部分，启用引擎中不误关
+  useBackLayer(true, close)
 
   const start = async () => {
     if (running.current) return

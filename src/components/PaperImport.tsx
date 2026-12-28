@@ -3,6 +3,7 @@ import { X, FileText, ScanLine, Camera, Loader2 } from 'lucide-react'
 import { newLocalPaperId, saveLocalPaper, type LocalPaper } from '../lib/paperStore'
 import { extractDocxText, extractPdfDocument, ocrImageText, parsePaperText, paperCourseFromTitle } from '../lib/paperParser'
 import { PkgGate } from './PkgGate'
+import { useBackLayer } from '../lib/backLayer'
 import { PAPER_ACCEPT, isImageFile } from '../lib/filetypes'
 import './PaperImport.css'
 
@@ -37,6 +38,8 @@ export function PaperImport({ onClose, onImported }: { onClose: () => void; onIm
   const cameraRef = useRef<HTMLInputElement>(null)
   // busy 是 state，双击时第二次点击发生在重渲染之前，靠它拦不住；必须用同步的 ref 硬锁
   const runningRef = useRef(false)
+
+  useBackLayer(true, () => { if (!busy) onClose() })
 
   useEffect(() => {
     const handleKey = (event: KeyboardEvent) => {

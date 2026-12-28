@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { Download, Pencil, Play, Plus, ShieldCheck, Trash2, Upload, Wand2, X } from 'lucide-react'
 import { askConfirm } from './lib/uiConfirm'
+import { useBackLayer } from './lib/backLayer'
 import { saveTextFile } from './lib/saveTextFile'
 import { loadTodos, saveTodos } from './lib/tools'
 import { newId } from './lib/ids'
@@ -207,6 +208,8 @@ export function CustomWidgetsSection({
   const [widgets, setWidgets] = useState<CustomWidget[]>(() => loadCustomWidgets())
   const [grants, setGrants] = useState<Record<string, WidgetGrant>>(() => loadWidgetGrants())
   const [draft, setDraft] = useState<EditorDraft | null>(null)
+  // 小组件工坊弹层：返回键先关编辑弹层，不直接离开当前页
+  useBackLayer(draft !== null, () => setDraft(null))
   const [error, setError] = useState('')
   const [aiBusy, setAiBusy] = useState(false)
   const importRef = useRef<HTMLInputElement>(null)

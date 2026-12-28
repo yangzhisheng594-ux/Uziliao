@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ChevronLeft, ChevronRight, Clock, FolderOpen, MessageCircle, X } from 'lucide-react'
 import { IMPORT_KINDS, type ImportKind } from './importKinds'
 import { openExternal } from '../../lib/links'
+import { useBackLayer } from '../../lib/backLayer'
 import './ImportCenter.css'
 
 type Props = {
@@ -21,6 +22,8 @@ type Props = {
 export function ImportCenter({ busy, hasLocalFiles, onClose, onPick, onScan }: Props) {
   const [help, setHelp] = useState(false)
   const [helpTip, setHelpTip] = useState('')
+  // 返回键：先退回导入菜单，再关导入中心
+  useBackLayer(true, () => { if (help) { setHelp(false); setHelpTip('') } else onClose() })
   return <div className="import-menu-backdrop" onClick={event => { if (event.target === event.currentTarget) onClose() }}>
     <div className="import-menu import-center" role="dialog" aria-modal="true" aria-label="导入资料">
       <div className={`import-menu-title${help ? ' has-back' : ''}`}>

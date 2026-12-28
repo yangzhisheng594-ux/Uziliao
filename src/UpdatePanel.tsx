@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { X, Download, CheckCircle2, ShieldAlert } from 'lucide-react'
 import { checkForUpdate, exitApp, nativeUpdateBridge, type UpdateCheck } from './lib/updater'
+import { useBackLayer } from './lib/backLayer'
 import './UpdatePanel.css'
 
 /**
@@ -16,6 +17,7 @@ export function UpdatePanel({ onClose, forced = false, initialCheck = null }: { 
   const [downloadId, setDownloadId] = useState('')
   const [error, setError] = useState('')
   const bridge = nativeUpdateBridge()
+  useBackLayer(true, onClose)
   const timer = useRef<number | null>(null)
   const downloadStart = useRef(0)
   const lastProgress = useRef({ at: 0, bytes: 0 })

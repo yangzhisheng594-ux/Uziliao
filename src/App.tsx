@@ -23,6 +23,7 @@ import { PrivacyPage } from './PrivacyPage'
 import { ensureSeed } from './lib/localStore'
 import { initializeClassAiConfig } from './lib/classAi'
 import { readText, writeText } from './lib/safeStorage'
+import { handleTopBackLayer, useBackLayer } from './lib/backLayer'
 import { newId } from './lib/ids'
 import { nativeBuildInfo, clearWebCache } from './lib/buildInfo'
 import { createCourseDocumentCover, createDocumentCover } from './lib/covers'
@@ -486,6 +487,8 @@ function App() {
 
   useEffect(() => {
     const back = () => {
+      // 全屏弹层（确认框/更新面板/导入弹层等）按打开顺序倒序先退，再交给页面自己的返回逻辑
+      if (handleTopBackLayer()) return true
       const event = new Event("library-back", { cancelable: true })
       window.dispatchEvent(event)
       if (event.defaultPrevented) return true
@@ -1668,6 +1671,13 @@ function useDocumentSelection({ onBatchTrash, selectRequest, onSelectRequestDone
     setPicked([selectRequest])
     onSelectRequestDone?.()
   }, [selectRequest, onSelectRequestDone])
+  // 多选时按返回先退出多选，不直接离开当前页
+  useEffect(() => {
+    if (!selectMode) return
+    const onBack = (event: Event) => { event.preventDefault(); setSelectMode(false); setPicked([]) }
+    window.addEventListener('library-back', onBack)
+    return () => window.removeEventListener('library-back', onBack)
+  }, [selectMode])
   const exitSelect = () => { setSelectMode(false); setPicked([]) }
   const togglePick = (document: DocumentRecord) => setPicked(previous => previous.includes(document.id) ? previous.filter(id => id !== document.id) : [...previous, document.id])
   const runBatchTrash = async (targets: DocumentRecord[]) => {
@@ -1754,11 +1764,12 @@ function DocumentsShelf({ documents, shelves, mode, onMode, onOpen, onToggleStar
   useEffect(() => {
     const onBack = (event: Event) => {
       if (pickerOpen) { event.preventDefault(); setPickerOpen(false); return }
+      if (selectMode) { event.preventDefault(); exitSelect(); return }
       if (activeCollection) { event.preventDefault(); setActiveCollection(null); setActiveCourse('全部') }
     }
     window.addEventListener('library-back', onBack)
     return () => window.removeEventListener('library-back', onBack)
-  }, [pickerOpen, activeCollection])
+  }, [pickerOpen, selectMode, activeCollection])
   const runBatchTrash = async () => {
     const targets = visible.filter(document => picked.includes(document.id))
     if (!targets.length || batchBusy) return
@@ -2547,6 +2558,11 @@ function Reader({ document, shelves, notes, url, initialLocator, onClose, onTras
     toggleImmersive()
   }
   useEffect(() => { setImmersive(false) }, [document.id])
+  // 阅读器内浮层：删除确认框、侧栏，返回键先收浮层，再轮到 App 关阅读器
+  useBackLayer(confirmTrash || inspectorOpen, () => {
+    if (confirmTrash) setConfirmTrash(false)
+    else setInspectorOpen(false)
+  })
   useEffect(() => {
     const host = window as unknown as { __readerExitImmersive?: () => boolean }
     host.__readerExitImmersive = () => {

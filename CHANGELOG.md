@@ -2,6 +2,15 @@
 
 版本号规则：`主.次.修订`；Android `versionCode = 主×1000 + 次×100 + 修订`（0.1.0 → 100，0.1.1 → 101，0.1.2 → 102）。
 
+## 0.1.9 — 2026-12-28
+
+### Bug 修复
+
+- 新增顶层返回栈（`src/lib/backLayer.ts` + `useBackLayer`，含单测）：`window.libraryBack` 在派发 `library-back` 前先按打开顺序倒序消费全屏弹层，解决嵌套弹层被父页面抢先消费的问题。
+- 接入返回栈：全局确认框 `ConfirmSheet`（返回=取消）、`UpdatePanel`、`PkgGate`、`PaperImport`、网盘来源页 `SourceSheet`、`ImportCenter`（先退微信/QQ 帮助再关导入）、小组件工坊 `CustomWidgetsSection`、阅读器 `confirmTrash`/`inspectorOpen`。
+- 修 `PaperLibrary`：资料页筛选抽屉与导入弹层未拦返回（直接退出列表页）；`PaperLibrary` 返回处理新增 `defaultPrevented` 判断。
+- 修资料库/书架/首页列表多选（`useDocumentSelection` 与 `DocumentsShelf.selectMode`）：按返回先退出多选，不直接离开当前页。
+
 ## 0.1.8 — 2026-12-28
 
 ### Bug 修复

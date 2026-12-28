@@ -10,6 +10,7 @@ import {
   type PaperDoc, type PaperQuestion, type PaperType,
 } from './lib/paperBank'
 import { useExamIndex } from './lib/examIndex'
+import { useBackLayer } from './lib/backLayer'
 import { get, put, sameAnswerSet, type ReviewItem } from './lib/localStore'
 import { answerIndexes, isGradablePaperQuestion, isObjectiveQuestion, listLocalPapers, localPaperToDoc, paperQuestionReviewId, type LocalPaper } from './lib/paperStore'
 import { looksLikeLegacyParse } from './lib/paperSanity'
@@ -866,6 +867,8 @@ function SourceSheet({ doc, onClose, onPreview, sourceOnly = false }: { doc: Pap
     try { return validNetdiskUrl(localStorage.getItem(`zlk.netdisk.${doc.id}`) || doc.netdiskUrl) } catch { return validNetdiskUrl(doc.netdiskUrl) }
   })
   const [editing, setEditing] = useState(!url)
+  // 网盘来源页是盖在资料页上的全屏浮层：返回先关它，不退回列表
+  useBackLayer(true, onClose)
   const save = () => {
     const next = validNetdiskUrl(url)
     if (!next) return
@@ -992,16 +995,18 @@ export function PaperLibrary({ onActiveChange, query: queryProp, onQuery }: { on
     return () => root.classList.remove('zlk-quiz-sub')
   }, [view])
 
-  // 安卓实体返回键走 window.libraryBack：先退一层，不要一按就回书架首页
+  // 安卓实体返回键走 window.libraryBack：先关筛选抽屉，再退一层，不要一按就回书架首页
   useEffect(() => {
     const onBack = (event: Event) => {
+      if (event.defaultPrevented) return
+      if (filterOpen) { event.preventDefault(); setFilterOpen(false); return }
       if (view.kind !== 'doc') return
       event.preventDefault()
       go({ kind: 'home' })
     }
     window.addEventListener('library-back', onBack)
     return () => window.removeEventListener('library-back', onBack)
-  }, [view])
+  }, [view, filterOpen])
 
   const go = (next: View) => {
     setView(next)

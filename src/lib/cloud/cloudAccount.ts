@@ -6,6 +6,8 @@ import { readJson, writeJson, removeKey } from '../safeStorage'
 import {
   CLOUD_API_BASE, cloudClient, clearCloudToken, readCloudToken, readCloudSettings, writeCloudSettings,
 } from './cloudClient'
+import { runCloudSyncNow } from './cloudSyncRunner'
+import { formatSyncReport, syncErrorMessage } from '../lanSync'
 
 export const CLOUD_ACCOUNT_KEY = 'zlk.cloud.account.v1'
 
@@ -35,7 +37,7 @@ export function clearCloudAccount(): void {
 
 function useCloudBase(): void {
   const cur = readCloudSettings()
-  if (cur.baseUrl !== CLOUD_API_BASE) writeCloudSettings({ ...cur, baseUrl: CLOUD_API_BASE })
+  if (cur.baseUrl !== CLOUD_API_BASE || !cur.autoSync) writeCloudSettings({ ...cur, baseUrl: CLOUD_API_BASE, autoSync: true })
 }
 
 function rememberAccount(user: { id: string; email?: string; username: string; nickname?: string }, fallbackEmail: string): CloudAccount {
@@ -48,10 +50,10 @@ function rememberAccount(user: { id: string; email?: string; username: string; n
   return account
 }
 
-export async function cloudRegister(email: string, password: string, nickname?: string): Promise<CloudAccount> {
+export async function cloudRegister(email: string, password: string, nickname?: string): Promise<{ account: CloudAccount; recoveryCode: string }> {
   useCloudBase()
   const data = await cloudClient.register(email.trim().toLowerCase(), password, nickname?.trim() || undefined)
-  return rememberAccount(data.user, email)
+  return { account: rememberAccount(data.user, email), recoveryCode: data.recoveryCode || '' }
 }
 
 export async function cloudLogin(email: string, password: string): Promise<CloudAccount> {
@@ -60,9 +62,76 @@ export async function cloudLogin(email: string, password: string): Promise<Cloud
   return rememberAccount(data.user, email)
 }
 
+export async function cloudResetPassword(email: string, recoveryCode: string, newPassword: string): Promise<string> {
+  useCloudBase()
+  const data = await cloudClient.resetPassword(email.trim().toLowerCase(), recoveryCode, newPassword)
+  return data.recoveryCode || ''
+}
+
 export async function cloudLogout(): Promise<void> {
   try { await cloudClient.logout() } catch { /* 网络失败也清本地登录态 */ }
   clearCloudAccount()
   const cur = readCloudSettings()
-  if (cur.baseUrl === CLOUD_API_BASE) writeCloudSettings({ ...cur, baseUrl: '' })
+  if (cur.baseUrl === CLOUD_API_BASE) writeCloudSettings({ ...cur, baseUrl: '', autoSync: false })
 }
+
+export async function cloudLogoutAll(): Promise<void> {
+  try { await cloudClient.logoutAll() } catch { /* 网络失败也清本地登录态 */ }
+  clearCloudAccount()
+  const cur = readCloudSettings()
+  if (cur.baseUrl === CLOUD_API_BASE) writeCloudSettings({ ...cur, baseUrl: '', autoSync: false })
+}
+
+export async function cloudDeleteAccount(): Promise<void> {
+  await cloudClient.deleteAccount()
+  clearCloudAccount()
+  const cur = readCloudSettings()
+  if (cur.baseUrl === CLOUD_API_BASE) writeCloudSettings({ ...cur, baseUrl: '', autoSync: false })
+}
+
+let autoSyncTimer: number | null = null
+let autoSyncListenersOn = false
+let autoSyncLastAt = 0
+let autoSyncRunning = false
+const autoSyncWake = () => { void autoSyncCloudNow() }
+const autoSyncVisible = () => { if (document.visibilityState === 'visible') autoSyncWake() }
+
+/** 登录后自动同步：启动、切回前台、联网恢复、每 5 分钟各触发一次；未登录不发起任何网络请求。 */
+export async function autoSyncCloudNow(force = false): Promise<void> {
+  if (autoSyncRunning) return
+  if (!isCloudAccountMode()) return
+  if (!readCloudSettings().autoSync) return
+  if (!force && Date.now() - autoSyncLastAt < 30_000) return
+  autoSyncRunning = true
+  autoSyncLastAt = Date.now()
+  try { await runCloudSyncNow() } catch { /* 后台自动同步失败静默，下次重试；手动同步会显示原因 */ }
+  finally { autoSyncRunning = false }
+}
+
+export function startCloudAutoSync(): () => void {
+  if (typeof window === 'undefined') return () => {}
+  if (!autoSyncListenersOn) {
+    autoSyncListenersOn = true
+    document.addEventListener('visibilitychange', autoSyncVisible)
+    window.addEventListener('focus', autoSyncWake)
+    window.addEventListener('online', autoSyncWake)
+    autoSyncTimer = window.setInterval(autoSyncWake, 5 * 60_000)
+  }
+  window.setTimeout(() => { void autoSyncCloudNow(true) }, 8_000)
+  return () => {
+    if (autoSyncTimer !== null) { window.clearInterval(autoSyncTimer); autoSyncTimer = null }
+    if (autoSyncListenersOn) {
+      document.removeEventListener('visibilitychange', autoSyncVisible)
+      window.removeEventListener('focus', autoSyncWake)
+      window.removeEventListener('online', autoSyncWake)
+      autoSyncListenersOn = false
+    }
+  }
+}
+
+export function formatAutoSyncHint(): string {
+  const cur = readCloudSettings()
+  return cur.autoSync && isCloudAccountMode() ? '已开启自动同步：启动、切回前台、联网恢复和每 5 分钟自动同步一次' : ''
+}
+
+export { formatSyncReport, syncErrorMessage }

@@ -24,8 +24,19 @@ let installed = false
 let nativeCrashChecked = false
 const reportedKeys = new Set<string>()
 const MAX_AUTO_REPORTS_PER_SESSION = 5
+const CRASH_UPLOAD_KEY = 'zlk-crash-upload-v1'
+
+/** 崩溃自动上报总开关：默认开启，用户可在设置→隐私与政策→诊断日志里关闭。 */
+export function isCrashUploadEnabled(): boolean {
+  try { return localStorage.getItem(CRASH_UPLOAD_KEY) !== '0' } catch { return true }
+}
+
+export function setCrashUploadEnabled(enabled: boolean): void {
+  try { localStorage.setItem(CRASH_UPLOAD_KEY, enabled ? '1' : '0') } catch { /* 忽略 */ }
+}
 
 async function sendCrashPayload(payload: Record<string, unknown>): Promise<boolean> {
+  if (!isCrashUploadEnabled()) return false
   try {
     const res = await fetch(`${CLOUD_API_BASE}/api/crash/report`, {
       method: 'POST',

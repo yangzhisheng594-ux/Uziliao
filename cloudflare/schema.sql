@@ -52,3 +52,15 @@ CREATE TABLE IF NOT EXISTS uploads (
   reviewer_note TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_uploads_status ON uploads (status, created_at);
+
+CREATE TABLE IF NOT EXISTS auth_rate (
+  key TEXT PRIMARY KEY,
+  count INTEGER NOT NULL DEFAULT 0,
+  reset_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS recovery_codes (
+  user_id TEXT PRIMARY KEY,
+  code_hash TEXT NOT NULL,
+  used_at INTEGER
+);

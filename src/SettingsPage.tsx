@@ -17,6 +17,7 @@ import { CloudAccountPanel } from './components/CloudAccountPanel'
 import GeekCustomizePage from './GeekCustomizePage'
 import { PrivacyBody, GuideBody } from './PrivacyPage'
 import { DiagnosticsFold } from './DiagnosticsFold'
+import { isCrashUploadEnabled, setCrashUploadEnabled } from './lib/diagnostics'
 import { applyZlkpack, backupFileName, createZlkpack, saveZlkpack, validateZlkpack } from './lib/zlkpack'
 import { applyTheme, readStoredTheme, THEMES, type ThemeId } from './lib/theme'
 import {
@@ -318,6 +319,12 @@ export function SettingsPage({
 /** 隐私与政策：设置页的二级页，顶部三段横着切，正文直接铺开。 */
 function LegalPage({ onBack }: { onBack: () => void }) {
   const [tab, setTab] = useState<'privacy' | 'guide' | 'diag'>('privacy')
+  const [crashUpload, setCrashUpload] = useState(() => isCrashUploadEnabled())
+  const toggleCrashUpload = () => {
+    const next = !crashUpload
+    setCrashUploadEnabled(next)
+    setCrashUpload(next)
+  }
   return <section className="settings-page legal-page">
     <header className="settings-head">
       <button type="button" className="settings-back" aria-label="返回" onClick={onBack}><ChevronLeft size={22} /></button>
@@ -331,7 +338,16 @@ function LegalPage({ onBack }: { onBack: () => void }) {
     <div className="legal-body">
       {tab === 'privacy' && <PrivacyBody />}
       {tab === 'guide' && <GuideBody />}
-      {tab === 'diag' && <DiagnosticsFold />}
+      {tab === 'diag' && <>
+        <div className="settings-row">
+          <span className="settings-row-text">
+            <b>崩溃日志自动上报</b>
+            <span className="settings-note">开启后，脚本报错、闪退和上次异常退出记录会自动发送到开发者云服务，并转发到企业微信群方便定位修复；只含错误信息和版本/设备信息，不含资料、笔记、录音内容和账号密码。</span>
+          </span>
+          <button type="button" className={`settings-switch${crashUpload ? ' on' : ''}`} role="switch" aria-checked={crashUpload} aria-label="崩溃日志自动上报" onClick={toggleCrashUpload}><span /></button>
+        </div>
+        <DiagnosticsFold />
+      </>}
     </div>
   </section>
 }

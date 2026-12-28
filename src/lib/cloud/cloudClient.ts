@@ -137,7 +137,7 @@ export class CloudClient {
   health() { return this.request<{ ok: boolean; modelConfigured: boolean; voiceprintConfigured: boolean }>('GET', '/api/health', { auth: false, timeoutMs: 8_000 }) }
 
   async register(email: string, password: string, nickname?: string) {
-    const data = await this.request<{ token: string; user: CloudUser }>('POST', '/api/auth/register', { body: { email, password, nickname }, auth: false })
+    const data = await this.request<{ token: string; user: CloudUser; recoveryCode?: string }>('POST', '/api/auth/register', { body: { email, password, nickname }, auth: false })
     writeCloudToken(data.token)
     return data
   }
@@ -146,8 +146,17 @@ export class CloudClient {
     writeCloudToken(data.token)
     return data
   }
+  async resetPassword(email: string, recoveryCode: string, newPassword: string) {
+    return this.request<{ ok: boolean; recoveryCode: string }>('POST', '/api/auth/reset-password', { body: { email, recoveryCode, newPassword }, auth: false })
+  }
   async logout() {
     try { await this.request('POST', '/api/auth/logout') } finally { clearCloudToken() }
+  }
+  async logoutAll() {
+    try { await this.request('POST', '/api/auth/logout-all', { body: {} }) } finally { clearCloudToken() }
+  }
+  async deleteAccount() {
+    return this.request<{ ok: boolean }>('DELETE', '/api/account')
   }
   me() { return this.request<{ user: CloudUser }>('GET', '/api/auth/me') }
 

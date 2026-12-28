@@ -117,6 +117,33 @@ async function createSession(env, userId) {
   return token
 }
 
+async function checkRateLimit(env, request, bucket, limit, windowMs) {
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown'
+  const key = `${bucket}:${ip}`
+  const now = nowMs()
+  const row = await env.DB.prepare('SELECT count, reset_at FROM auth_rate WHERE key = ?').bind(key).first()
+  if (row && Number(row.reset_at) > now) {
+    if (Number(row.count) >= limit) return false
+    await env.DB.prepare('UPDATE auth_rate SET count = count + 1 WHERE key = ?').bind(key).run()
+    return true
+  }
+  await env.DB.prepare(
+    `INSERT INTO auth_rate (key, count, reset_at) VALUES (?, 1, ?)
+     ON CONFLICT(key) DO UPDATE SET count = 1, reset_at = excluded.reset_at`,
+  ).bind(key, now + windowMs).run()
+  return true
+}
+
+async function issueRecoveryCode(env, userId) {
+  const raw = randomHex(8).toUpperCase().match(/.{4}/g).join('-')
+  const codeHash = await sha256Hex(raw.replace(/-/g, ''))
+  await env.DB.prepare(
+    `INSERT INTO recovery_codes (user_id, code_hash, used_at) VALUES (?, ?, NULL)
+     ON CONFLICT(user_id) DO UPDATE SET code_hash = excluded.code_hash, used_at = NULL`,
+  ).bind(userId, codeHash).run()
+  return raw
+}
+
 async function authenticate(request, env) {
   const header = request.headers.get('Authorization') || ''
   const token = /^Bearer\s+(.+)$/i.exec(header)?.[1]?.trim() || ''
@@ -144,6 +171,7 @@ async function getOrInitCursor(env, userId) {
 }
 
 async function handleRegister(request, env) {
+  if (!(await checkRateLimit(env, request, 'register', 10, 3600_000))) return fail(429, 'rate_limited', '操作太频繁，请稍后再试')
   const body = await readJsonBody(request)
   const email = cleanText(body.email ?? body.username, 160).trim().toLowerCase()
   const password = String(body.password ?? '')
@@ -163,10 +191,12 @@ async function handleRegister(request, env) {
     return fail(409, 'email_exists', '这个邮箱已经注册过，直接登录即可')
   }
   const token = await createSession(env, id)
-  return json({ token, user: { id, username: email, email, nickname } })
+  const recoveryCode = await issueRecoveryCode(env, id)
+  return json({ token, recoveryCode, user: { id, username: email, email, nickname } })
 }
 
 async function handleLogin(request, env) {
+  if (!(await checkRateLimit(env, request, 'login', 30, 15 * 60_000))) return fail(429, 'rate_limited', '登录尝试太频繁，请稍后再试')
   const body = await readJsonBody(request)
   const email = cleanText(body.email ?? body.username, 160).trim().toLowerCase()
   const password = String(body.password ?? '')
@@ -179,6 +209,31 @@ async function handleLogin(request, env) {
   if (!ok) return generic
   const token = await createSession(env, user.id)
   return json({ token, user: publicUser(user) })
+}
+
+async function handleResetPassword(request, env) {
+  if (!(await checkRateLimit(env, request, 'reset', 10, 15 * 60_000))) return fail(429, 'rate_limited', '操作太频繁，请稍后再试')
+  const body = await readJsonBody(request)
+  const email = cleanText(body.email, 160).trim().toLowerCase()
+  const recoveryCode = cleanText(body.recoveryCode, 40).trim().toUpperCase().replace(/[^A-F0-9]/g, '')
+  const newPassword = String(body.newPassword ?? '')
+  if (!isEmail(email) || recoveryCode.length !== 16) return fail(400, 'invalid_input', '邮箱或恢复码不正确')
+  if (newPassword.length < 6) return fail(400, 'weak_password', '新密码至少 6 位')
+  if (newPassword.length > 72) return fail(400, 'invalid_password', '新密码不能超过 72 位')
+  const user = await env.DB.prepare('SELECT id FROM users WHERE email = ? LIMIT 1').bind(email).first()
+  const generic = fail(400, 'invalid_recovery', '邮箱或恢复码不正确')
+  if (!user) return generic
+  const rec = await env.DB.prepare('SELECT code_hash, used_at FROM recovery_codes WHERE user_id = ?').bind(user.id).first()
+  if (!rec || rec.used_at) return generic
+  const hash = await sha256Hex(recoveryCode)
+  if (!timingSafeEqual(hash, rec.code_hash)) return generic
+  const passwordHash = await hashPassword(newPassword)
+  await env.DB.batch([
+    env.DB.prepare('UPDATE users SET password_hash = ? WHERE id = ?').bind(passwordHash, user.id),
+    env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(user.id),
+  ])
+  const nextRecovery = await issueRecoveryCode(env, user.id)
+  return json({ ok: true, recoveryCode: nextRecovery })
 }
 
 async function handleSyncPush(request, env, user) {
@@ -316,6 +371,10 @@ async function handleCrashReport(request, env) {
     createdAt,
   }
   if (!entry.message && !entry.stack && !entry.detail) return fail(400, 'empty_report', '没有可上报的日志')
+  const recent = await env.DB.prepare(
+    'SELECT id FROM crashes WHERE message = ? AND created_at > ? LIMIT 1',
+  ).bind(entry.message, nowMs() - 10 * 60_000).first()
+  if (recent) return json({ ok: true, notified: false, duplicate: true })
   try {
     await env.DB.prepare(
       'INSERT INTO crashes (created_at, app_version, platform, message, stack, detail) VALUES (?, ?, ?, ?, ?, ?)',
@@ -380,17 +439,83 @@ async function handleReviewUpload(request, env, id) {
   return json({ ok: true, id, status: decision })
 }
 
+async function handleDeleteAccount(request, env, user) {
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM sync_items WHERE user_id = ?').bind(user.id),
+    env.DB.prepare('DELETE FROM user_sync_state WHERE user_id = ?').bind(user.id),
+    env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(user.id),
+    env.DB.prepare('DELETE FROM recovery_codes WHERE user_id = ?').bind(user.id),
+    env.DB.prepare('DELETE FROM uploads WHERE user_id = ?').bind(user.id),
+    env.DB.prepare('DELETE FROM users WHERE id = ?').bind(user.id),
+  ])
+  return json({ ok: true })
+}
+
+async function handleAdminCrashes(request, env) {
+  const auth = await requireAdmin(request, env)
+  if (auth.error) return auth.error
+  const rows = await env.DB.prepare(
+    'SELECT id, created_at AS createdAt, app_version AS appVersion, platform, message, stack, detail FROM crashes ORDER BY id DESC LIMIT 100',
+  ).all()
+  return json({ crashes: rows.results || [] })
+}
+
+async function handleAdminExport(request, env) {
+  const auth = await requireAdmin(request, env)
+  if (auth.error) return auth.error
+  const [users, sync, uploads, crashes] = await Promise.all([
+    env.DB.prepare('SELECT id, email, nickname, created_at FROM users ORDER BY created_at').all(),
+    env.DB.prepare('SELECT user_id, coll, id, data, updated_at, deleted FROM sync_items ORDER BY user_id, coll, id').all(),
+    env.DB.prepare('SELECT id, user_id, kind, title, payload, status, created_at, reviewed_at, reviewer_note FROM uploads ORDER BY created_at').all(),
+    env.DB.prepare('SELECT id, created_at, app_version, platform, message, stack, detail FROM crashes ORDER BY id DESC LIMIT 5000').all(),
+  ])
+  return json({
+    exportedAt: nowMs(),
+    counts: {
+      users: (users.results || []).length,
+      syncItems: (sync.results || []).length,
+      uploads: (uploads.results || []).length,
+      crashes: (crashes.results || []).length,
+    },
+    users: users.results || [],
+    syncItems: sync.results || [],
+    uploads: uploads.results || [],
+    crashes: crashes.results || [],
+  })
+}
+
+function adminPageHtml() {
+  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>U资料审核后台</title>
+<style>body{font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;margin:0;background:#f5f7fa;color:#18212f}header{background:#1a3a5c;color:#fff;padding:16px 20px}h1{font-size:18px;margin:0}main{max-width:960px;margin:20px auto;padding:0 14px}.bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}input,button{font:inherit;padding:8px 12px;border-radius:8px;border:1px solid #cfd8e3}button{cursor:pointer;background:#2563eb;color:#fff;border-color:#2563eb}button.ghost{background:#fff;color:#18212f;border-color:#cfd8e3}button.red{background:#dc2626;border-color:#dc2626}.card{background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:14px;margin-bottom:12px}.muted{color:#64748b;font-size:13px}pre{white-space:pre-wrap;word-break:break-word;background:#f8fafc;padding:8px;border-radius:6px;font-size:12px}.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}h2{font-size:16px;margin:20px 0 10px}</style></head><body>
+<header><h1>U资料 · 审核与运维后台（管理员）</h1></header><main>
+<div class="bar"><input id="key" type="password" placeholder="管理员密钥（X-Admin-Key）" style="min-width:280px"><button onclick="load()">加载</button><button class="ghost" onclick="exportData()">导出 D1 JSON</button></div>
+<div id="msg" class="muted"></div>
+<h2>待审核上传</h2><div id="uploads">未加载</div>
+<h2>最近崩溃报警</h2><div id="crashes">未加载</div>
+</main><script>
+const $=s=>document.querySelector(s); const key=()=>$('#key').value.trim();
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+async function load(){const k=key();if(!k){$('#msg').textContent='先填管理员密钥';return}$('#msg').textContent='加载中…';try{const [u,c]=await Promise.all([fetch('/api/admin/uploads?status=pending',{headers:{'X-Admin-Key':k}}).then(r=>r.json()),fetch('/api/admin/crashes',{headers:{'X-Admin-Key':k}}).then(r=>r.json())]);if(u.error){$('#msg').textContent='加载失败：'+u.error.message;return}$('#msg').textContent='已加载';$('#uploads').innerHTML=(u.uploads||[]).length?(u.uploads||[]).map(item=>'<div class="card"><b>'+esc(item.title)+'</b> <span class="muted">'+esc(item.kind)+' · '+esc(item.userId)+' · '+new Date(item.createdAt).toLocaleString()+'</span><pre>'+esc(item.preview||'')+'</pre><div class="row"><button onclick="review(\\''+item.id+'\\',\\'approve\\')">通过</button><button class="red" onclick="review(\\''+item.id+'\\',\\'reject\\')">驳回</button></div></div>').join(''):'<div class="card muted">暂无待审核内容</div>';$('#crashes').innerHTML=(c.crashes||[]).length?(c.crashes||[]).map(x=>'<div class="card"><b>'+esc(x.message)+'</b><div class="muted">v'+esc(x.appVersion)+' · '+esc(x.platform)+' · '+new Date(x.createdAt).toLocaleString()+'</div><pre>'+esc(x.stack||x.detail||'')+'</pre></div>').join(''):'<div class="card muted">暂无崩溃记录</div>'}catch(e){$('#msg').textContent='请求失败：'+e.message}}
+async function review(id,action){const note=prompt(action==='approve'?'通过备注（可不填）':'驳回原因','')||'';const r=await fetch('/api/admin/uploads/'+encodeURIComponent(id)+'/'+action,{method:'POST',headers:{'X-Admin-Key':key(),'Content-Type':'application/json'},body:JSON.stringify({note})});const d=await r.json();if(d.error){alert(d.error.message);return}load()}
+async function exportData(){const k=key();if(!k){alert('先填管理员密钥');return}const r=await fetch('/api/admin/export',{headers:{'X-Admin-Key':k}});const d=await r.json();if(d.error){alert(d.error.message);return}const blob=new Blob([JSON.stringify(d,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='uziliao-d1-backup-'+new Date().toISOString().slice(0,10)+'.json';a.click()}
+</script></body></html>`
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS })
     const url = new URL(request.url)
     const path = url.pathname.replace(/\/+$/, '') || '/'
     try {
+      if (path === '/admin' && request.method === 'GET') {
+        return new Response(adminPageHtml(), { headers: { 'Content-Type': 'text/html; charset=utf-8' } })
+      }
       if (path === '/api/health' && request.method === 'GET') {
         return json({ ok: true, service: 'uziliao-cloudflare', modelConfigured: false, voiceprintConfigured: false, time: nowMs() })
       }
       if (path === '/api/auth/register' && request.method === 'POST') return await handleRegister(request, env)
       if (path === '/api/auth/login' && request.method === 'POST') return await handleLogin(request, env)
+      if (path === '/api/auth/reset-password' && request.method === 'POST') return await handleResetPassword(request, env)
       if (path === '/api/auth/me' && request.method === 'GET') {
         const user = await authenticate(request, env)
         if (!user) return fail(401, 'unauthorized', '登录已失效，请重新登录')
@@ -400,6 +525,16 @@ export default {
         const user = await authenticate(request, env)
         if (user) await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(user.tokenHash).run()
         return json({ ok: true })
+      }
+      if (path === '/api/auth/logout-all' && request.method === 'POST') {
+        const user = await authenticate(request, env)
+        if (user) await env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(user.id).run()
+        return json({ ok: true })
+      }
+      if (path === '/api/account' && request.method === 'DELETE') {
+        const user = await authenticate(request, env)
+        if (!user) return fail(401, 'unauthorized', '登录已失效，请重新登录')
+        return await handleDeleteAccount(request, env, user)
       }
       if (path === '/api/crash/report' && request.method === 'POST') return await handleCrashReport(request, env)
 
@@ -425,6 +560,8 @@ export default {
         return await handleMyUploads(request, env, user)
       }
       if (path === '/api/admin/uploads' && request.method === 'GET') return await handleAdminUploads(request, env)
+      if (path === '/api/admin/crashes' && request.method === 'GET') return await handleAdminCrashes(request, env)
+      if (path === '/api/admin/export' && request.method === 'GET') return await handleAdminExport(request, env)
       const reviewMatch = /^\/api\/admin\/uploads\/([^/]+)\/(approve|reject)$/.exec(path)
       if (reviewMatch && request.method === 'POST') return await handleReviewUpload(request, env, decodeURIComponent(reviewMatch[1]))
 

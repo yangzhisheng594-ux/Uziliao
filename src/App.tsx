@@ -71,7 +71,7 @@ import { CampusLifePage } from './CampusLifePage'
 import { CampusMapPage } from './CampusMapPage'
 import { AgentPage } from './AgentPage'
 import { RadarPage } from './RadarPage'
-import { CloudHubPage } from './CloudHubPage'
+import { startCloudAutoSync } from './lib/cloud/cloudAccount'
 import { WidgetsHubPage } from './WidgetsHubPage'
 import {
   MODULE_BY_ID, applyStoredGeekAppearance, subscribeGeekConfig, type GeekConfig, type ModuleId,
@@ -341,6 +341,8 @@ function App() {
   // 题库种子只写一次（localStore 里用模块级 Promise 兜 StrictMode 双挂载）。
   // 以前 ensureSeed 从来没被调用过，所以「真题」进去是空的——不是没数据，是根本没种下去。
   useEffect(() => { void ensureSeed().catch(() => undefined) }, [])
+  // 登录云账号后自动同步：启动、切回前台、联网恢复、每 5 分钟；未登录不发起任何请求
+  useEffect(() => startCloudAutoSync(), [])
 
   const [recordAutoToken, setRecordAutoToken] = useState(0)
 
@@ -1177,7 +1179,13 @@ function App() {
           {page === 'map' && <ErrorBoundary label="校园地图"><CampusMapPage /></ErrorBoundary>}
           {page === 'agent' && <ErrorBoundary label="Agent"><AgentPage onNavigate={target => setPage(target as Page)} /></ErrorBoundary>}
           {page === 'radar' && <ErrorBoundary label="截止雷达与课醒"><RadarPage onOpenPdfPage={(docId, pageNum) => { const target = liveDocuments.find(d => d.id === docId); if (target) void openDocument(target, { kind: 'pdf', page: pageNum }) }} /></ErrorBoundary>}
-          {page === 'cloud' && <ErrorBoundary label="云端中心"><CloudHubPage onNavigate={target => setPage(target as Page)} /></ErrorBoundary>}
+          {page === 'cloud' && <ErrorBoundary label="云同步"><section className="settings-page">
+            <div className="settings-group">
+              <p className="settings-title">云端中心已整合到「设置 → 云同步（可选登录）」</p>
+              <p className="settings-note">旧的社区/帖子入口已下线，云账号登录、跨设备同步和崩溃报警都在新的云同步面板里。</p>
+              <div className="settings-chips"><button type="button" className="settings-chip active" onClick={() => setPage('settings')}>去设置里的云同步</button></div>
+            </div>
+          </section></ErrorBoundary>}
           {page === 'widgets' && <ErrorBoundary label="桌面小组件"><WidgetsHubPage onNavigate={target => setPage(target as Page)} /></ErrorBoundary>}
           {page === 'quiz' && <ErrorBoundary label="真题"><QuizPage /></ErrorBoundary>}
           {page === 'review' && <ErrorBoundary label="我的复习">

@@ -56,6 +56,18 @@ android {
         // 只出 arm64：多带三份 sherpa/onnxruntime 的 .so 会白白多出十几 MB
         ndk { abiFilters += listOf("arm64-v8a") }
     }
+    // 正式发布签名：密钥与密码放仓库外的 D:\uziliao-keys，通过环境变量注入，不进 Git
+    signingConfigs {
+        val releaseStore = System.getenv("UZILIAO_KEYSTORE").orEmpty()
+        if (releaseStore.isNotEmpty() && file(releaseStore).exists()) {
+            create("release") {
+                storeFile = file(releaseStore)
+                storePassword = System.getenv("UZILIAO_KEYSTORE_PASSWORD").orEmpty()
+                keyAlias = System.getenv("UZILIAO_KEY_ALIAS").orEmpty()
+                keyPassword = System.getenv("UZILIAO_KEY_PASSWORD").orEmpty()
+            }
+        }
+    }
     buildTypes {
         getByName("debug") {
             applicationIdSuffix = ".debug"
@@ -66,6 +78,9 @@ android {
             isMinifyEnabled = false
         }
         getByName("release") {
+            if (signingConfigs.findByName("release") != null) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             optimization {
                enable = true
             }

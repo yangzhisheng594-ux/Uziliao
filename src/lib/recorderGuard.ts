@@ -50,6 +50,44 @@ export function readyStartBlocked(status: ReadyStatusLike, downloadingModel: boo
   return downloadingModel || status.mic === 'denied' || status.model === 'missing'
 }
 
+export type RecorderBackState = { recording: boolean; active: boolean; readyOpen: boolean; aiOpen: boolean; selectMode: boolean; openId: string }
+export type RecorderBackAction = 'ignore' | 'minimize' | 'hint-recording' | 'close-ready' | 'close-ai' | 'exit-select' | 'close-detail' | 'pass'
+
+/**
+ * 录音页里安卓返回键怎么退（分层，最上层先退）：
+ * 不在录音页且没在录 → 不管；录音中（在录音页）→ 收起成小条；
+ * 否则按叠放顺序：检查清单 → AI 课堂整理 → 多选 → 录音详情 → 交给 App 退上一页。
+ */
+export function recorderBackAction(state: RecorderBackState): RecorderBackAction {
+  if (state.recording) {
+    if (!state.active) return 'ignore'
+    return 'minimize'
+  }
+  if (!state.active) return 'ignore'
+  if (state.readyOpen) return 'close-ready'
+  if (state.aiOpen) return 'close-ai'
+  if (state.selectMode) return 'exit-select'
+  if (state.openId) return 'close-detail'
+  return 'pass'
+}
+
+/**
+ * 点「开始录音」时要不要把检查清单摆出来：
+ * - 模型缺失/下载中、麦克风被拒：每次都拦，跟确认过没有无关；
+ * - 用户点过清单里的「开始录音」= 确认过一次（持久化，重启 App 也算）：之后电池优化、通知这类
+ *   非阻塞提醒不再每次启动都弹；
+ * - 首次：只要清单里有可见项就展示一次。
+ */
+export function shouldShowReadyChecklist(input: {
+  status: ReadyStatusLike
+  downloadingModel: boolean
+  acked: boolean
+}): boolean {
+  if (readyStartBlocked(input.status, input.downloadingModel)) return true
+  if (input.acked) return false
+  return visibleReadyKeys(input.status).length > 0
+}
+
 /**
  * 模型下载启动失败时统一转成 error 态。
  * 任何异常（reject/字符串/空消息）都不能把状态留在 downloading，否则开始录音按钮会永久卡在「正在下载中」。

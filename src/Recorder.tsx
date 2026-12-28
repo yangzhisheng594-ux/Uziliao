@@ -26,7 +26,8 @@ import { parseTranscriptLines } from './lib/transcript'
 import { PkgGate } from './components/PkgGate'
 import { copyWithStamp, stripTimestamps } from './lib/recorderPrefs'
 import { registerExitGuard } from './lib/exitGuard'
-import { hasRecordableContent, modelDownloadError } from './lib/recorderGuard'
+import { hasRecordableContent, modelDownloadError, recorderBackAction, shouldShowReadyChecklist } from './lib/recorderGuard'
+const RECORD_READY_ACK_KEY = 'ziliaoku-record-ready-acked-v1'
 import { readText, writeText } from './lib/safeStorage'
 import {
   overlayPermissionGranted, pushSubtitleLine, pushSubtitleState, requestOverlayPermission,
@@ -176,7 +177,8 @@ export function Recorder({ initialOpenId, onInitialOpen, onDataChanged, active =
   const [error, setError] = useState('')
   // 录音前检查：麦克风、电池、通知、语音模型在这一张卡里一次说完，不再挨个弹
   const [ready, setReady] = useState<ReadyStatus | null>(null)
-  const readyAckRef = useRef(false)
+  // 检查清单确认过一次就记住（持久化）：别每次重启 App 点开始录音都再弹一遍四项
+  const readyAckRef = useRef(readText(RECORD_READY_ACK_KEY) === '1')
   const [engine, setEngine] = useState<EngineStatus | null>(null)
   const [statusLoading, setStatusLoading] = useState(false)
   const [speakerNames, setSpeakerNames] = useState<Record<string, string>>(loadSpeakerNames)
@@ -903,16 +905,27 @@ export function Recorder({ initialOpenId, onInitialOpen, onDataChanged, active =
   // 1.8.2 起录音器常驻：在录音页按返回 = 整屏转写收成底部小条（录音继续），没接 onMinimize 才退回旧提示
   const minimizeRef = useRef(onMinimize)
   minimizeRef.current = onMinimize
+  // 录音页里的安卓返回键分层退回：录音中 → 收起成小条；清单开着 → 关清单；AI 课堂整理 → 关它；
+  // 多选 → 退多选；录音详情 → 收起详情；都不在 → 不拦截，交给 App 返回上一页（以前这里只在录音中拦截，
+  // 开着 AI 课堂整理一用手势返回就一路退回课表首页）。
+  const recBackRef = useRef({ recording, active, readyOpen: ready !== null, aiOpen, selectMode, openId })
+  recBackRef.current = { recording, active, readyOpen: ready !== null, aiOpen, selectMode, openId }
   useEffect(() => {
-    if (!recording) return
     const handler = (event: Event) => {
+      const action = recorderBackAction(recBackRef.current)
+      if (action === 'ignore' || action === 'pass') return
       event.preventDefault()
-      if (minimizeRef.current) minimizeRef.current()
-      else setHint('录音中，先点「结束」保存再离开')
+      if (action === 'minimize') {
+        if (minimizeRef.current) minimizeRef.current()
+        else setHint('录音中，先点「结束」保存再离开')
+      } else if (action === 'close-ready') setReady(null)
+      else if (action === 'close-ai') setAiOpen(false)
+      else if (action === 'exit-select') { setSelectMode(false); setSelectedIds([]) }
+      else if (action === 'close-detail') setOpenId('')
     }
     window.addEventListener('library-back', handler)
     return () => window.removeEventListener('library-back', handler)
-  }, [recording])
+  }, [])
 
   useEffect(() => {
     if (!recording || paused) return
@@ -1203,10 +1216,11 @@ export function Recorder({ initialOpenId, onInitialOpen, onDataChanged, active =
       }
     }
     // 安卓：离线语音模型缺失时必须先走清单下载模型，不能静默退化成只录音频；
-    // 本机第一次点开始录音也一律先把检查清单摆出来（麦克风/电池/通知/模型四项都列清）
-    // 电池和通知只是提醒项，不拦开录；无原生桥（如手机浏览器打开）直接报错，不弹空清单
+    // 第一次点开始录音先把检查清单摆出来（麦克风/电池/通知/模型四项都列清），点过一次确认后持久记住，
+    // 之后重启 App 只在「模型缺失 / 麦克风被拒」这类硬阻塞时才再弹，不再每次启动都弹四项。
     const needsModelDownload = isAndroid && nativeAsrHasModelDownloader() && !nativeAsrModelInstalled()
-    if (isAndroid && (needsModelDownload || !readyAckRef.current)) {
+    const showReady = isAndroid && shouldShowReadyChecklist({ status: readReady(), downloadingModel: needsModelDownload, acked: readyAckRef.current })
+    if (isAndroid && showReady) {
       if (!hasNativeAsrBridge()) { setError('手机版录音需要在安卓 App 内打开'); return }
       setReady(readReady())
       return
@@ -1981,6 +1995,7 @@ export function Recorder({ initialOpenId, onInitialOpen, onDataChanged, active =
         }}
         onStart={() => {
           readyAckRef.current = true
+          writeText(RECORD_READY_ACK_KEY, '1')
           setReady(null)
           window.setTimeout(() => void startRef.current(), 0)
         }}

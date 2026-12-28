@@ -5,6 +5,8 @@ import {
   hasRecordableContent,
   modelDownloadError,
   readyStartBlocked,
+  recorderBackAction,
+  shouldShowReadyChecklist,
   visibleReadyKeys,
   type ReadyItemLike,
   type ReadyStatusLike,
@@ -125,6 +127,82 @@ describe('录音前检查清单：可见项与开始按钮禁用口径', () => {
         // 模型缺失必须拦住，模型就绪且非下载中则不再因模型拦
         expect(readyStartBlocked({ ...status, model: 'missing' }, downloading)).toBe(true)
         if (!downloading && status.mic !== 'denied') expect(readyStartBlocked({ ...status, model: 'ok' }, false)).toBe(false)
+      },
+    )
+  })
+})
+
+describe('检查清单确认一次后不再每次启动都弹', () => {
+  const allOk: ReadyStatusLike = { mic: 'ok', battery: 'ok', notify: 'ok', model: 'ok' }
+  const softOff: ReadyStatusLike = { mic: 'ok', battery: 'off', notify: 'off', model: 'ok' }
+
+  it('确认过之后：只有硬阻塞（麦克风被拒 / 模型缺失或下载中）才再弹，电池/通知提醒不再反复弹', () => {
+    expect(shouldShowReadyChecklist({ status: allOk, downloadingModel: false, acked: true })).toBe(false)
+    expect(shouldShowReadyChecklist({ status: softOff, downloadingModel: false, acked: true })).toBe(false)
+    expect(shouldShowReadyChecklist({ status: { ...allOk, mic: 'denied' }, downloadingModel: false, acked: true })).toBe(true)
+    expect(shouldShowReadyChecklist({ status: { ...allOk, model: 'missing' }, downloadingModel: false, acked: true })).toBe(true)
+    expect(shouldShowReadyChecklist({ status: allOk, downloadingModel: true, acked: true })).toBe(true)
+  })
+
+  it('没确认过：有可见项就弹一次；确认过且全就绪永不弹（属性遍历全部状态组合）', () => {
+    forAll(
+      20261228,
+      400,
+      rng => ({ status: randomStatus(rng), downloading: rng() > 0.5 }),
+      ({ status, downloading }) => {
+        const blocked = readyStartBlocked(status, downloading)
+        const firstTime = shouldShowReadyChecklist({ status, downloadingModel: downloading, acked: false })
+        const again = shouldShowReadyChecklist({ status, downloadingModel: downloading, acked: true })
+        // 首次：有可见项必弹；全是 none（非安卓）不弹
+        expect(firstTime).toBe(visibleReadyKeys(status).length > 0)
+        // 确认后：仅硬阻塞才弹
+        expect(again).toBe(blocked)
+        if (blocked) expect(firstTime).toBe(true)
+        // 幂等：同一状态反复问结果不变
+        expect(shouldShowReadyChecklist({ status, downloadingModel: downloading, acked: true })).toBe(again)
+      },
+    )
+  })
+})
+
+describe('录音页安卓返回键分层退回', () => {
+  const base = { recording: false, active: true, readyOpen: false, aiOpen: false, selectMode: false, openId: '' }
+
+  it('AI 课堂整理开着按返回 → 只关 AI 面板，不再一路退回课表首页', () => {
+    expect(recorderBackAction({ ...base, aiOpen: true, openId: 'rec-1' })).toBe('close-ai')
+  })
+
+  it('逐层退：清单 → AI → 多选 → 详情 → 放行；录音中收起；不在录音页不拦', () => {
+    expect(recorderBackAction({ ...base, readyOpen: true, aiOpen: true, openId: 'r1' })).toBe('close-ready')
+    expect(recorderBackAction({ ...base, selectMode: true, openId: 'r1' })).toBe('exit-select')
+    expect(recorderBackAction({ ...base, openId: 'r1' })).toBe('close-detail')
+    expect(recorderBackAction(base)).toBe('pass')
+    expect(recorderBackAction({ ...base, recording: true })).toBe('minimize')
+    // 录音中已收起（active=false）或在其它页面：不拦返回
+    expect(recorderBackAction({ ...base, recording: true, active: false })).toBe('ignore')
+    expect(recorderBackAction({ ...base, active: false, openId: 'r1', aiOpen: true })).toBe('ignore')
+  })
+
+  it('任意浮层组合下，结果非 ignore/pass 时一定对应一个真正打开的层（不会空拦返回）', () => {
+    forAll(
+      20261228,
+      400,
+      rng => ({
+        recording: rng() > 0.6,
+        active: rng() > 0.3,
+        readyOpen: rng() > 0.6,
+        aiOpen: rng() > 0.5,
+        selectMode: rng() > 0.6,
+        openId: rng() > 0.5 ? 'r1' : '',
+      }),
+      state => {
+        const action = recorderBackAction(state)
+        if (action === 'close-ready') expect(state.active && !state.recording && state.readyOpen).toBe(true)
+        if (action === 'close-ai') expect(state.active && !state.recording && state.aiOpen && !state.readyOpen).toBe(true)
+        if (action === 'exit-select') expect(state.active && !state.recording && state.selectMode && !state.readyOpen && !state.aiOpen).toBe(true)
+        if (action === 'close-detail') expect(state.active && !state.recording && state.openId && !state.readyOpen && !state.aiOpen && !state.selectMode).toBe(true)
+        // 录音中在录音页永远先收起，不会退页
+        if (state.recording && state.active) expect(action).toBe('minimize')
       },
     )
   })

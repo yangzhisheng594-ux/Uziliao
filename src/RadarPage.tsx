@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { BellRing, Check, FileSearch, Plus, Radar, Trash2, UploadCloud, Volume2 } from 'lucide-react'
+import { BellRing, Check, FileSearch, Plus, Radar, Trash2, Volume2 } from 'lucide-react'
 import {
   buildDeadlineRadar, formatDaysLeft, RADAR_SOURCE_LABELS, radarRiskLabel, ymdFromLocalDate,
   type CustomDeadline, type RadarItem,
@@ -14,7 +14,6 @@ import { getDocuments, loadDocumentBlob, putNote, type DocumentRecord } from './
 import { generateKeqingAnswer } from './lib/agent/keqingAnswer'
 import { extractDocumentSections } from './lib/searchExtract'
 import { getAll, type Recording } from './lib/localStore'
-import { cloudClient } from './lib/cloud/cloudClient'
 import {
   cancelDiarization, isNativeDiarizationBridgePresent, nativeDiarModelStatus,
   runDiarizationOnPcm, startNativeDiarModelDownload, subscribeDiarEvents, type DiarSegment,
@@ -56,9 +55,6 @@ export function RadarPage({ onOpenPdfPage }: { onOpenPdfPage?: (docId: string, p
   const [diarSeconds, setDiarSeconds] = useState(600)
   const [diarState, setDiarState] = useState('')
   const [diarSegments, setDiarSegments] = useState<DiarSegment[]>([])
-  const [cloudAudio, setCloudAudio] = useState<File | null>(null)
-  const [cloudDiarResult, setCloudDiarResult] = useState<string>('')
-  const [cloudDiarBusy, setCloudDiarBusy] = useState(false)
   const [radarRefreshing, setRadarRefreshing] = useState(false)
   const [keqingOnlyPending, setKeqingOnlyPending] = useState(false)
 
@@ -448,31 +444,7 @@ export function RadarPage({ onOpenPdfPage }: { onOpenPdfPage?: (docId: string, p
             </div>
           </div>
 
-          <div className="np-card">
-            <h3><UploadCloud size={16} style={{ verticalAlign: -3, marginRight: 5 }} />云端声纹服务（2.0 云中转）</h3>
-            <p className="np-muted" style={{ marginTop: 0 }}>把音频文件发到云端配置的声纹接口分轨。云端未配置声纹服务时会如实提示 503，不会假装已分轨。</p>
-            <input type="file" accept="audio/*,.pcm" onChange={e => setCloudAudio(e.target.files?.[0] || null)} />
-            <div className="np-row" style={{ marginTop: 10 }}>
-              <button type="button" className="np-btn is-primary" disabled={!cloudAudio || cloudDiarBusy} onClick={() => {
-                if (!cloudAudio) return
-                if (cloudAudio.size > 28 * 1024 * 1024) { setCloudDiarResult('文件过大：云端声纹请求体上限约 40 MB（base64 后），请上传不超过 28 MB 的音频片段（建议 3–5 分钟内的课堂片段）'); return }
-                setCloudDiarBusy(true)
-                setCloudDiarResult('正在上传音频并等待声纹服务分轨（最长约 3 分钟）…')
-                const reader = new FileReader()
-                reader.onerror = () => { setCloudDiarBusy(false); setCloudDiarResult('读取本地音频文件失败，请重选文件') }
-                reader.onload = () => {
-                  const base64 = String(reader.result || '').split(',')[1] || ''
-                  cloudClient.voiceprintDiarize({ audioBase64: base64 })
-                    .then(res => setCloudDiarResult(JSON.stringify(res, null, 2)))
-                    .catch(err => setCloudDiarResult(`云端声纹不可用：${err instanceof Error ? err.message : String(err)}`))
-                    .finally(() => setCloudDiarBusy(false))
-                }
-                reader.readAsDataURL(cloudAudio)
-              }}>{cloudDiarBusy ? '云端分轨处理中…' : '上传到云端分轨'}</button>
-            </div>
-            {cloudDiarResult && <pre className="np-banner" style={{ whiteSpace: 'pre-wrap', marginTop: 10, marginBottom: 0 }}>{cloudDiarResult}</pre>}
           </div>
-        </div>
       )}
     </section>
   )

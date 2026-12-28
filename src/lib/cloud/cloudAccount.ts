@@ -4,7 +4,7 @@
  */
 import { readJson, writeJson, removeKey } from '../safeStorage'
 import {
-  CLOUD_API_BASE, cloudClient, clearCloudToken, readCloudToken, readCloudSettings, writeCloudSettings,
+  CLOUD_API_BASE, CloudApiError, cloudClient, clearCloudToken, readCloudToken, readCloudSettings, writeCloudSettings,
 } from './cloudClient'
 import { runCloudSyncNow } from './cloudSyncRunner'
 import { formatSyncReport, syncErrorMessage } from '../lanSync'
@@ -49,7 +49,12 @@ export function clearCloudAccount(): void {
   clearCloudToken()
 }
 
-function useCloudBase(): void {
+function ensureCloudBase(): void {
+  const cur = readCloudSettings()
+  if (cur.baseUrl !== CLOUD_API_BASE) writeCloudSettings({ ...cur, baseUrl: CLOUD_API_BASE })
+}
+
+function enableCloudAutoSync(): void {
   const cur = readCloudSettings()
   if (cur.baseUrl !== CLOUD_API_BASE || !cur.autoSync) writeCloudSettings({ ...cur, baseUrl: CLOUD_API_BASE, autoSync: true })
 }
@@ -62,42 +67,44 @@ function rememberAccount(user: { id: string; email?: string; username: string; n
     emailVerified: user.emailVerified === true,
   }
   writeJson(CLOUD_ACCOUNT_KEY, account)
+  enableCloudAutoSync()
   notifyAccountChanged()
+  void autoSyncCloudNow(true)
   return account
 }
 
 export async function cloudRegister(email: string, password: string, nickname?: string): Promise<{ account: CloudAccount; recoveryCode: string }> {
-  useCloudBase()
+  ensureCloudBase()
   const data = await cloudClient.register(email.trim().toLowerCase(), password, nickname?.trim() || undefined)
   return { account: rememberAccount(data.user, email), recoveryCode: data.recoveryCode || '' }
 }
 
 export async function cloudLogin(email: string, password: string): Promise<CloudAccount> {
-  useCloudBase()
+  ensureCloudBase()
   const data = await cloudClient.login(email.trim().toLowerCase(), password)
   return rememberAccount(data.user, email)
 }
 
 export async function cloudSendEmailCode(email: string, purpose: 'verify' | 'reset'): Promise<{ alreadyVerified?: boolean }> {
-  useCloudBase()
+  ensureCloudBase()
   const data = await cloudClient.sendEmailCode(email.trim().toLowerCase(), purpose)
   return { alreadyVerified: data.alreadyVerified }
 }
 
 export async function cloudVerifyEmail(email: string, code: string): Promise<CloudAccount | null> {
-  useCloudBase()
+  ensureCloudBase()
   await cloudClient.verifyEmail(email.trim().toLowerCase(), code.trim())
   return updateCloudAccountVerified(true)
 }
 
 export async function cloudResetPassword(email: string, recoveryCode: string, newPassword: string): Promise<string> {
-  useCloudBase()
+  ensureCloudBase()
   const data = await cloudClient.resetPassword(email.trim().toLowerCase(), recoveryCode, newPassword)
   return data.recoveryCode || ''
 }
 
 export async function cloudResetPasswordByCode(email: string, code: string, newPassword: string): Promise<string> {
-  useCloudBase()
+  ensureCloudBase()
   const data = await cloudClient.resetPasswordByCode(email.trim().toLowerCase(), code.trim(), newPassword)
   return data.recoveryCode || ''
 }
@@ -111,7 +118,10 @@ export async function cloudLogout(): Promise<void> {
 }
 
 export async function cloudLogoutAll(): Promise<void> {
-  try { await cloudClient.logoutAll() } catch { /* 网络失败也清本地登录态 */ }
+  try { await cloudClient.logoutAll() } catch (err) {
+    // 只有 401（登录已失效）才视为成功退出；断网/服务异常时保留登录态并报错，不假装成功
+    if (!(err instanceof CloudApiError) || err.status !== 401) throw err
+  }
   clearCloudAccount()
   notifyAccountChanged()
   const cur = readCloudSettings()

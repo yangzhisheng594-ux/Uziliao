@@ -209,8 +209,17 @@ async function sendMail(env, input) {
   return smtpSession(env, input)
 }
 
+function randomEmailCode() {
+  // 6 位数字验证码用 CSPRNG 生成，避免 Math.random 可预测
+  const buf = new Uint32Array(1)
+  const range = 900000
+  const limit = Math.floor(0x100000000 / range) * range
+  do { crypto.getRandomValues(buf) } while (buf[0] >= limit)
+  return String(100000 + (buf[0] % range))
+}
+
 async function issueEmailCode(env, email, purpose) {
-  const code = String(Math.floor(100000 + Math.random() * 900000))
+  const code = randomEmailCode()
   const codeHash = await sha256Hex(code)
   await env.DB.prepare(
     `INSERT INTO email_codes (email, purpose, code_hash, expires_at, attempts, created_at)
@@ -347,7 +356,8 @@ async function handleSendCode(request, env) {
     if (user.emailVerified) return json({ ok: true, alreadyVerified: true })
   } else {
     user = await env.DB.prepare('SELECT id FROM users WHERE email = ? LIMIT 1').bind(email).first()
-    if (!user) return fail(404, 'not_registered', '该邮箱还没有注册云账号')
+    // 找回密码不暴露邮箱是否注册：未注册也返回 ok，但不会真的发信
+    if (!user) return json({ ok: true })
   }
   const code = await issueEmailCode(env, email, purpose)
   const subject = purpose === 'verify' ? '【U资料】邮箱验证码' : '【U资料】重置密码验证码'
@@ -366,12 +376,13 @@ async function handleSendCode(request, env) {
 }
 
 async function handleVerifyEmail(request, env) {
+  if (!(await checkRateLimit(env, request, 'verifyemail', 30, 15 * 60_000))) return fail(429, 'rate_limited', '验证太频繁，请稍后再试')
   const body = await readJsonBody(request)
   const email = cleanText(body.email, 160).trim().toLowerCase()
   const code = cleanText(body.code, 12).trim()
   if (!isEmail(email) || !/^\d{6}$/.test(code)) return fail(400, 'invalid_input', '请输入 6 位邮箱验证码')
   const user = await env.DB.prepare('SELECT id FROM users WHERE email = ? LIMIT 1').bind(email).first()
-  if (!user) return fail(404, 'not_registered', '该邮箱还没有注册云账号')
+  if (!user) return fail(400, 'invalid_code', '验证码不正确或已过期')
   const ok = await verifyEmailCode(env, email, 'verify', code)
   if (!ok) return fail(400, 'invalid_code', '验证码不正确或已过期')
   await env.DB.prepare('UPDATE users SET email_verified = 1 WHERE id = ?').bind(user.id).run()
@@ -547,12 +558,14 @@ async function notifyCrashWebhook(env, entry) {
 }
 
 async function handleCrashReport(request, env) {
+  if (!(await checkRateLimit(env, request, 'crash', 20, 10 * 60_000))) return fail(429, 'rate_limited', '崩溃日志上报太频繁，请稍后再试')
   let body
   try { body = await readJsonBody(request, 80 * 1024) } catch (err) {
     if (String(err?.message) === 'BODY_TOO_LARGE') return fail(413, 'too_large', '日志过大，已忽略')
     return fail(400, 'invalid_json', '日志格式不正确')
   }
-  const createdAt = Number(body.ts) > 0 ? Number(body.ts) : nowMs()
+  // 用服务端接收时间，避免客户端伪造 ts 绕过 10 分钟去重与全局推送上限
+  const createdAt = nowMs()
   const entry = {
     appVersion: cleanText(body.appVersion ?? body.version, 40),
     platform: cleanText(body.platform, 120),
@@ -571,8 +584,13 @@ async function handleCrashReport(request, env) {
       'INSERT INTO crashes (created_at, app_version, platform, message, stack, detail) VALUES (?, ?, ?, ?, ?, ?)',
     ).bind(entry.createdAt, entry.appVersion, entry.platform, entry.message, entry.stack, entry.detail).run()
   } catch { /* 存库失败不阻塞报警 */ }
-  const notified = await notifyCrashWebhook(env, entry)
-  return json({ ok: true, notified })
+  // 全局限流：10 分钟内最多往企业微信群推 30 条，防止被刷屏；超出只落库不推送
+  const recentAlert = await env.DB.prepare(
+    'SELECT COUNT(*) AS n FROM crashes WHERE created_at > ?',
+  ).bind(nowMs() - 10 * 60_000).first().catch(() => null)
+  const alertSuppressed = Number(recentAlert?.n || 0) >= 30
+  const notified = alertSuppressed ? false : await notifyCrashWebhook(env, entry)
+  return json({ ok: true, notified, ...(alertSuppressed ? { suppressed: true } : {}) })
 }
 
 const UPLOAD_META_SELECT = `CASE WHEN json_valid(payload) THEN COALESCE(json_extract(payload,'$.fileName'),'') ELSE '' END AS fileName,
@@ -693,6 +711,7 @@ async function handleDeleteAccount(request, env, user) {
     env.DB.prepare('DELETE FROM user_sync_state WHERE user_id = ?').bind(user.id),
     env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(user.id),
     env.DB.prepare('DELETE FROM recovery_codes WHERE user_id = ?').bind(user.id),
+    env.DB.prepare('DELETE FROM email_codes WHERE email = ?').bind(String(user.email || '').toLowerCase()),
     env.DB.prepare('DELETE FROM uploads WHERE user_id = ?').bind(user.id),
     env.DB.prepare('DELETE FROM users WHERE id = ?').bind(user.id),
   ])

@@ -48,7 +48,9 @@ export function CloudAccountPanel() {
         setAccount(prev => prev ? { ...prev, emailVerified: true } : prev)
         setMsg('邮箱已经验证过了')
       } else {
-        setMsg(`验证码已发送到 ${mail}，10 分钟内有效；没收到请看垃圾邮件`)
+        setMsg(purpose === 'reset'
+          ? `如果 ${mail} 已注册，验证码会在 1 分钟内发送，10 分钟内有效；没收到请看垃圾邮件`
+          : `验证码已发送到 ${mail}，10 分钟内有效；没收到请看垃圾邮件`)
       }
     } catch (err) {
       setMsg(`验证码发送未完成：${syncErrorMessage(err)}`)
@@ -159,6 +161,8 @@ export function CloudAccountPanel() {
       setPassword('')
       setCode('')
       setMsg('已退出所有设备，本机数据保留')
+    } catch (err) {
+      setMsg(`退出所有设备未完成：${syncErrorMessage(err)}（当前账号仍保持登录，本机数据未变）`)
     } finally {
       setBusy(false)
     }

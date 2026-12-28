@@ -338,7 +338,7 @@ export async function runAgentTurn(params: RunAgentTurnParams): Promise<AgentTur
                       toolName: def.name,
                       risk: def.risk,
                       title,
-                      detail: toolDetailText(def.name, parsed.value),
+                      detail: toolDetailText(parsed.value),
                       argsPreview: compactArgsPreview(call.function.arguments),
                     }),
                     cancelledPromise,
@@ -411,10 +411,9 @@ export async function runAgentTurn(params: RunAgentTurnParams): Promise<AgentTur
   }
 }
 
-function toolDetailText(toolName: string, args: Record<string, unknown>): string {
+function toolDetailText(args: Record<string, unknown>): string {
   const entries = Object.entries(args).filter(([, v]) => v !== undefined && v !== '').slice(0, 6)
-  const riskNote = toolName === 'publish_cloud_post' ? '⚠ 此操作会把内容发到云端社区，他人可见（每次外发都需单独确认）。\n' : ''
-  return `${riskNote}${entries.map(([k, v]) => `· ${k}：${String(typeof v === 'string' ? v : JSON.stringify(v)).slice(0, 160)}`).join('\n') || '（无参数）'}`
+  return entries.map(([k, v]) => `· ${k}：${String(typeof v === 'string' ? v : JSON.stringify(v)).slice(0, 160)}`).join('\n') || '（无参数）'
 }
 
 export { AGENT_TOOLS, ApprovalGate, MemoryError }

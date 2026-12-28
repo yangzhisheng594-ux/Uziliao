@@ -632,11 +632,6 @@ export function FloatingBallWindow({ initialStyle, embedded = false }: {
     try {
       await memoryStore.reloadIfNeeded()
       const ctx = buildToolContext(memoryStore)
-      ctx.publishCloudPost = async ({ title, body, kind }) => {
-        const cloud = await import('./lib/cloud/cloudClient')
-        const r = await cloud.cloudClient.createPost({ title, body, kind: kind as 'note' | 'material' | 'exam' })
-        return r.post.id
-      }
       const cloudSettings = readCloudSettings()
       const token = readCloudToken()
       const persona = loadAgentPersona()

@@ -2,6 +2,15 @@
 
 版本号规则：`主.次.修订`；Android `versionCode = 主×1000 + 次×100 + 修订`（0.1.0 → 100，0.1.1 → 101，0.1.2 → 102）。
 
+## 0.1.16 — 2026-12-28
+
+### 清理与修复
+
+- 删除已下线功能的死代码：Agent `publish_cloud_post` 工具及调用（旧 `/api/posts` 已下线，调用会 404）；`CloudHubPage.tsx` 旧页面；`cloudClient.ts` 旧社区/评论/云盘/解锁/雨课堂/模型额度/云端声纹接口；`RadarPage.tsx`「云端声纹服务（2.0 云中转）」卡片。
+- 云同步：`cloudAccount.ts` 的 `useCloudBase` 重命名为 `ensureCloudBase` 并拆分 `enableCloudAutoSync`（修复 ESLint 6 个 Hook 误报）；登录/注册成功后立即触发一次云同步；`cloudLogoutAll` 仅在服务端成功或 401 时清本地登录态，网络失败保留登录态并向用户报错。
+- 后端安全加固：邮箱验证码改用 `crypto.getRandomValues` 生成；找回密码对未注册邮箱统一返回 ok 不再返回 `not_registered`；验证邮箱对未注册邮箱统一返回 `invalid_code` 并加 IP 限流；崩溃上报增加每 IP 每 10 分钟 20 次限流与 10 分钟全局最多推送 30 条到企业微信群；归档时间改用服务端时间防伪造；注销账号一并删除 `email_codes`。
+- 版本号 0.1.16，Android versionCode 116。
+
 ## 0.1.15 — 2026-12-28
 
 ### 修复

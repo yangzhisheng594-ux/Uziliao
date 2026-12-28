@@ -99,8 +99,8 @@ describe('phoneControl 端口（4.2 手机操控 P0）', () => {
 })
 
 describe('phone_* 工具（4.2 手机操控 P0）', () => {
-  it('注册表：6 个 phone_* 工具，observe/list_apps 只读，其余写操作；数量 25', () => {
-    expect(AGENT_TOOLS).toHaveLength(25)
+  it('注册表：6 个 phone_* 工具，observe/list_apps 只读，其余写操作；数量 24', () => {
+    expect(AGENT_TOOLS).toHaveLength(24)
     for (const name of ['phone_observe', 'phone_list_apps']) expect(getAgentTool(name)?.risk).toBe('read')
     for (const name of ['phone_tap', 'phone_swipe', 'phone_back', 'phone_launch_app']) expect(getAgentTool(name)?.risk).toBe('write')
   })

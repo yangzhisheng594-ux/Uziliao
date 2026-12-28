@@ -44,7 +44,6 @@ export type ToolContext = {
     forget: (id: string) => Promise<void>
   }
   radar: () => RadarItem[]
-  publishCloudPost?: (input: { title: string; body: string; kind: string }) => Promise<string>
   /** 4.2 手机操控 P0（安卓无障碍读屏 + 手势）；桌面/浏览器为 unsupported 端口 */
   phone?: PhonePort
 }
@@ -79,8 +78,7 @@ export const AGENT_TOOLS: AgentToolDef[] = [
   { name: 'add_ledger_entry', title: '记一笔账', risk: 'write', description: '记一笔支出或收入（金额单位：元）', parameters: { type: 'object', required: ['kind', 'amount', 'category'], properties: { kind: { type: 'string', enum: ['expense', 'income'] }, amount: { type: 'number' }, category: strProp('如 餐饮/学习/交通', 12), note: strProp('备注', 80), date: strProp('YYYY-MM-DD，默认今天', 10) } } },
   { name: 'remember_fact', title: '记住这件事', risk: 'write', description: '把用户明确要求记住的偏好、个人事实或学习习惯存入长期记忆库（敏感信息如密码/身份证/密钥会被拒绝）', parameters: { type: 'object', required: ['content'], properties: { content: strProp('要记住的一句话事实，400字内', 400), kind: { type: 'string', enum: ['fact', 'preference', 'procedure'] } } } },
   { name: 'forget_memory', title: '忘掉这条记忆', risk: 'write', description: '按关键词或记忆 id 删除长期记忆（只删最匹配的一条，执行前需用户确认）', parameters: { type: 'object', required: ['query'], properties: { query: strProp('记忆 id 或内容关键词', 60) } } },
-  { name: 'publish_cloud_post', title: '发到云端社区', risk: 'external', description: '把一段笔记/资料说明公开发布到云端社区（外发动作，每次都要单独确认）', parameters: { type: 'object', required: ['title', 'body'], properties: { title: strProp('帖子标题', 80), body: strProp('公开正文', 8000), kind: { type: 'string', enum: ['note', 'material', 'exam'] } } } },
-  { name: 'phone_observe', title: '看手机屏幕', risk: 'read', description: '读取当前手机屏幕上可见的文字、按钮、输入框（安卓无障碍控件树，最多 80 个，带 #编号 和屏幕像素坐标），跨 App 操作前先看屏；每次调用都会重新编号', parameters: { type: 'object', properties: {} } },
+    { name: 'phone_observe', title: '看手机屏幕', risk: 'read', description: '读取当前手机屏幕上可见的文字、按钮、输入框（安卓无障碍控件树，最多 80 个，带 #编号 和屏幕像素坐标），跨 App 操作前先看屏；每次调用都会重新编号', parameters: { type: 'object', properties: {} } },
   { name: 'phone_tap', title: '点手机屏幕', risk: 'write', description: '点按手机屏幕：优先传 element（phone_observe 返回的 #编号），也可传屏幕物理像素坐标 x、y；点完界面可能已变，下一步要先 phone_observe', parameters: { type: 'object', properties: { element: { type: 'integer', minimum: 1, maximum: 80, description: 'phone_observe 返回的元素编号' }, x: { type: 'number', minimum: 0, description: '屏幕物理像素 x（不传 element 时用）' }, y: { type: 'number', minimum: 0, description: '屏幕物理像素 y（不传 element 时用）' } } } },
   { name: 'phone_swipe', title: '滑手机屏幕', risk: 'write', description: '在手机屏幕上从 (x1,y1) 滑到 (x2,y2)，坐标是屏幕物理像素，用于翻页/下拉/回到顶部', parameters: { type: 'object', required: ['x1', 'y1', 'x2', 'y2'], properties: { x1: { type: 'number', minimum: 0 }, y1: { type: 'number', minimum: 0 }, x2: { type: 'number', minimum: 0 }, y2: { type: 'number', minimum: 0 }, durationMs: { type: 'integer', minimum: 100, maximum: 3000, description: '滑动时长毫秒，默认 300' } } } },
   { name: 'phone_back', title: '手机返回键', risk: 'write', description: '按一下手机的系统返回键（回到上一页）', parameters: { type: 'object', properties: {} } },
@@ -101,7 +99,7 @@ export function openAiToolSpecs(): { type: 'function'; function: { name: string;
 }
 
 /**
- * 4.4.26 P2-③：按意图裁工具 —— 每轮只下发跟这句话相关的工具组（以前每步都带全部 25 个，body 9–15KB）。
+ * 4.4.26 P2-③：按意图裁工具 —— 每轮只下发跟这句话相关的工具组（以前每步都带全部 25 个，body 9–15KB；现已删掉下线的 publish_cloud_post）。
  * 规则：命中哪组带哪组（多组叠加）；一组都没命中就回全量（宁可不裁，不可错裁漏工具）。
  * 注意：正则只认「明显属于这组」的说法，不确定的一律不命中。
  */
@@ -112,8 +110,7 @@ const TOOL_INTENT_GROUPS: { pattern: RegExp; tools: string[] }[] = [
   { pattern: /资料|笔记|pdf|搜一下|搜索|找一下|读一下|正文|提纲|考点|解析/i, tools: ['search_library', 'read_material_content', 'create_note'] },
   { pattern: /记账|记一笔|花了|支出|收入|账单|账本|收支/, tools: ['list_ledger', 'add_ledger_entry'] },
   { pattern: /记住|记得|忘掉|忘了|记忆|偏好|回忆/, tools: ['recall_memory', 'remember_fact', 'forget_memory'] },
-  { pattern: /发帖|发到|发布|社区/, tools: ['publish_cloud_post'] },
-  { pattern: /手机|打开.*(app|应用|微信|qq|学习通)|点一下|点按|滑动|返回键|屏幕|界面|无障碍/i, tools: ['phone_observe', 'phone_tap', 'phone_swipe', 'phone_back', 'phone_launch_app', 'phone_list_apps'] },
+    { pattern: /手机|打开.*(app|应用|微信|qq|学习通)|点一下|点按|滑动|返回键|屏幕|界面|无障碍/i, tools: ['phone_observe', 'phone_tap', 'phone_swipe', 'phone_back', 'phone_launch_app', 'phone_list_apps'] },
 ]
 
 /** 按这句话挑出来的工具名；null = 没命中任何意图（调用方回全量）。 */
@@ -355,15 +352,7 @@ export async function executeAgentTool(name: string, rawArgs: unknown, ctx: Tool
         await ctx.memory.forget(target.id)
         return { ok: true, content: `已忘掉这条记忆：${target.content}` }
       }
-      case 'publish_cloud_post': {
-        if (!ctx.publishCloudPost) return { ok: false, content: '云端社区未配置或未登录，发布未执行' }
-        const title = cleanStr(args.title, 80)
-        const body = cleanStr(args.body, 8000)
-        if (!title || !body) return { ok: false, content: '发布标题和正文不能为空' }
-        const urlOrId = await ctx.publishCloudPost({ title, body, kind: cleanStr(args.kind, 20) || 'note' })
-        return { ok: true, content: `已发布到云端社区：${urlOrId}` }
-      }
-      case 'phone_observe': {
+            case 'phone_observe': {
         if (!ctx.phone) return { ok: false, content: PHONE_UNSUPPORTED_TEXT }
         const r = ctx.phone.observe()
         if (!r.ok) return phoneFailure(r)

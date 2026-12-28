@@ -20,20 +20,20 @@ describe('2.0 云端客户端与云同步计划器', () => {
     g.localStorage = store as unknown as Storage
     try {
       const client = new CloudClient()
-      await expect(client.listPosts()).rejects.toMatchObject({ code: 'not_configured' })
+      await expect(client.listPublicUploads()).rejects.toMatchObject({ code: 'not_configured' })
 
       store.setItem('zlk.cloud.settings.v1', JSON.stringify({ baseUrl: 'http://cloud.test', autoSync: false, modelMode: 'direct' }))
       const unreachable = new CloudClient({ fetchFn: vi.fn(async () => { throw new TypeError('Failed to fetch') }) as unknown as typeof fetch })
-      await expect(unreachable.listPosts()).rejects.toMatchObject({ code: 'unreachable' })
+      await expect(unreachable.listPublicUploads()).rejects.toMatchObject({ code: 'unreachable' })
 
       const fetchMock = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
         void url
         expect(init?.headers).toMatchObject({ Authorization: 'Bearer tok-abc' })
-        return new Response(JSON.stringify({ posts: [] }), { status: 200 })
+        return new Response(JSON.stringify({ uploads: [] }), { status: 200 })
       }) as unknown as typeof fetch
       store.setItem('zlk.cloud.token.v1', JSON.stringify('tok-abc'))
       const okClient = new CloudClient({ fetchFn: fetchMock })
-      await okClient.listPosts()
+      await okClient.listPublicUploads()
       expect(fetchMock).toHaveBeenCalledTimes(1)
       expect(new CloudApiError(402, 'payment_required', '需解锁').status).toBe(402)
     } finally {

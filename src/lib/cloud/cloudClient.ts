@@ -62,38 +62,6 @@ export type CloudUploadFile = {
   dataBase64: string
 }
 
-export type CloudPost = {
-  id: string
-  authorId: string
-  authorName: string
-  kind: 'note' | 'material' | 'exam'
-  title: string
-  summary: string
-  body?: string
-  priceCents: number
-  course: string
-  likes: number
-  hasFile: boolean
-  createdAt: number
-  isOwner: boolean
-  unlocked: boolean
-  orderStatus: string | null
-  locked: boolean
-  fileId?: string | null
-}
-
-export type CloudComment = {
-  id: string; postId: string; parentId: string | null; authorId: string; authorName: string
-  text: string; likes: number; likedByMe: boolean; createdAt: number
-}
-
-export type CloudFileItem = { id: string; name: string; sha256: string; size: number; mime: string; postId?: string | null; createdAt: number }
-
-export type UnlockOrder = {
-  id: string; postId: string; buyerId: string; sellerId: string; amountCents: number
-  voucherNo: string; note: string; status: 'pending' | 'confirmed' | 'rejected' | 'refunded'
-  createdAt: number; reviewedAt: number | null; refundedAt: number | null; refundReason: string | null
-}
 
 export class CloudApiError extends Error {
   status: number
@@ -185,7 +153,9 @@ export class CloudClient {
     try { return this.request('POST', '/api/auth/logout') } finally { clearCloudToken() }
   }
   async logoutAll() {
-    try { await this.request('POST', '/api/auth/logout-all', { body: {} }) } finally { clearCloudToken() }
+    const res = await this.request('POST', '/api/auth/logout-all', { body: {} })
+    clearCloudToken()
+    return res
   }
   async deleteAccount() {
     return this.request<{ ok: boolean }>('DELETE', '/api/account')
@@ -225,72 +195,7 @@ export class CloudClient {
     return { serverTime, items: collected }
   }
 
-  listPosts(params: { kind?: string; q?: string; limit?: number; offset?: number } = {}) {
-    const search = new URLSearchParams()
-    if (params.kind) search.set('kind', params.kind)
-    if (params.q) search.set('q', params.q)
-    if (params.limit) search.set('limit', String(params.limit))
-    if (params.offset) search.set('offset', String(params.offset))
-    const suffix = search.toString() ? `?${search}` : ''
-    return this.request<{ posts: CloudPost[] }>('GET', `/api/posts${suffix}`)
   }
-  getPost(id: string) { return this.request<{ post: CloudPost }>('GET', `/api/posts/${encodeURIComponent(id)}`) }
-  createPost(input: { title: string; body: string; summary?: string; kind?: 'note' | 'material' | 'exam'; priceCents?: number; course?: string; fileId?: string }) {
-    return this.request<{ post: CloudPost }>('POST', '/api/posts', { body: input })
-  }
-  deletePost(id: string) { return this.request<{ ok: boolean }>('DELETE', `/api/posts/${encodeURIComponent(id)}`) }
-  togglePostLike(id: string) { return this.request<{ liked: boolean; likes: number }>('POST', `/api/posts/${encodeURIComponent(id)}/like`) }
-
-  listComments(postId: string) { return this.request<{ comments: CloudComment[] }>('GET', `/api/posts/${encodeURIComponent(postId)}/comments`) }
-  createComment(postId: string, text: string, parentId?: string) {
-    return this.request<{ comment: CloudComment }>('POST', `/api/posts/${encodeURIComponent(postId)}/comments`, { body: { text, parentId } })
-  }
-  toggleCommentLike(id: string) { return this.request<{ liked: boolean; likes: number }>('POST', `/api/comments/${encodeURIComponent(id)}/like`) }
-  deleteComment(id: string) { return this.request<{ ok: boolean }>('DELETE', `/api/comments/${encodeURIComponent(id)}`) }
-
-  uploadFile(input: { name: string; dataBase64: string; mime?: string; sha256?: string }) {
-    return this.request<{ file: CloudFileItem; deduplicated?: boolean }>('POST', '/api/files', { body: input, timeoutMs: 120_000 })
-  }
-  listFiles() { return this.request<{ files: CloudFileItem[] }>('GET', '/api/files') }
-  downloadFile(id: string) { return this.request<{ file: CloudFileItem; dataBase64: string }>('GET', `/api/files/${encodeURIComponent(id)}`, { timeoutMs: 120_000 }) }
-
-  createUnlockOrder(postId: string, voucherNo: string, note?: string) {
-    return this.request<{ order: UnlockOrder; deduplicated?: boolean; voucherWarning?: boolean }>('POST', '/api/unlock/orders', { body: { postId, voucherNo, note } })
-  }
-  unlockMine() {
-    return this.request<{
-      balanceCents: number
-      bought: UnlockOrder[]
-      sold: UnlockOrder[]
-      ledger: { id: string; deltaCents: number; balanceAfterCents: number; reason: string; orderId: string; note: string; createdAt: number }[]
-    }>('GET', '/api/unlock/mine')
-  }
-  adminConfirmUnlock(orderId: string, adminKey: string) {
-    return this.request<{ order: UnlockOrder; idempotent: boolean }>('POST', '/api/admin/unlock/confirm', { body: { orderId }, adminKey })
-  }
-  adminRefund(orderId: string, reason: string, adminKey: string) {
-    return this.request<{ order: UnlockOrder; idempotent: boolean }>('POST', '/api/admin/refund', { body: { orderId, reason }, adminKey })
-  }
-  adminRejectOrder(orderId: string, reason: string, adminKey: string) {
-    return this.request<{ order: UnlockOrder; idempotent: boolean }>('POST', '/api/admin/unlock/reject', { body: { orderId, reason }, adminKey })
-  }
-  adminOrders(adminKey: string, status?: string) {
-    return this.request<{ orders: UnlockOrder[] }>('GET', `/api/admin/orders${status ? `?status=${encodeURIComponent(status)}` : ''}`, { adminKey })
-  }
-
-  yuketangPush(payload: unknown) {
-    return this.request<{ ok: boolean; updatedAt: number; strippedSensitiveFields: number }>('POST', '/api/yuketang/push', { body: { payload } })
-  }
-  yuketangPull() { return this.request<{ payload: Record<string, unknown> | null; updatedAt: number }>('GET', '/api/yuketang/pull') }
-
-  modelQuota() {
-    return this.request<{ configured: boolean; modelName: string; dailyTokenLimit: number; dailyRequestLimit: number; usedTokens: number; usedRequests: number }>('GET', '/api/model/quota')
-  }
-
-  voiceprintDiarize(payload: { audioBase64?: string; expectedSpeakers?: number }) {
-    return this.request<Record<string, unknown>>('POST', '/api/voiceprint/diarize', { body: payload })
-  }
-}
 
 export type PulledSyncItem = { coll: string; id: string; data: Record<string, unknown>; updatedAt: number; deleted: boolean }
 

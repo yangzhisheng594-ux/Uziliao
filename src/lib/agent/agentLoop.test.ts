@@ -53,30 +53,27 @@ describe('agentLoop（3.5 Agent 多轮工具循环安全与韧性）', () => {
     expect(result.replyText).toContain('没有执行')
   })
 
-  it('session 放行只问一次；external 传 session 也会每次再问', async () => {
+  it('session 放行只问一次：同一写工具后续调用自动放行', async () => {
     const ctx = makeCtx()
     const gate = new ApprovalGate()
-    ctx.publishCloudPost = vi.fn(async input => `https://cloud.test/post/${input.title}`)
 
-    // 同一批返回两个 write 调用 + 下轮两个 external 调用
+    // 第一批两个 write 调用，用户点 session 后第二个自动放行；下一批同工具也不再多问
     const mockModel: ModelRequestFn = vi.fn()
       .mockResolvedValueOnce({ content: '', toolCalls: [
         { id: 'w1', name: 'add_todo', arguments: '{"title":"第一件"}' },
         { id: 'w2', name: 'add_todo', arguments: '{"title":"第二件"}' },
       ] })
       .mockResolvedValueOnce({ content: '', toolCalls: [
-        { id: 'e1', name: 'publish_cloud_post', arguments: '{"title":"帖1","body":"正文"}' },
-        { id: 'e2', name: 'publish_cloud_post', arguments: '{"title":"帖2","body":"正文"}' },
+        { id: 'w3', name: 'add_todo', arguments: '{"title":"第三件"}' },
+        { id: 'w4', name: 'add_todo', arguments: '{"title":"第四件"}' },
       ] })
       .mockResolvedValueOnce(textReply('全部完成'))
 
-    // external 即便用户点了 session（前端甚至不该提供此按钮，这里模拟恶意/误传），gate 降级 once，两个帖子都弹确认
     const approve = vi.fn(async () => 'session' as const)
     const result = await runAgentTurn({ userText: '做这些', history: [], ctx, gate, requestModel: mockModel, approve })
     expect(result.stopReason).toBe('completed')
-    expect(ctx.todos.list()).toHaveLength(2)
-    expect(approve).toHaveBeenCalledTimes(3) // 1 次 write session + 2 次 external
-    expect(ctx.publishCloudPost).toHaveBeenCalledTimes(2)
+    expect(ctx.todos.list()).toHaveLength(4)
+    expect(approve).toHaveBeenCalledTimes(1)
   })
 
   it('挂起审批期间点取消（gate.cancel），未落定的操作立即中止且绝不执行', async () => {

@@ -7,13 +7,12 @@ const builtin = JSON.parse(readFileSync('src/data/index.builtin.json', 'utf8')) 
   items: { id: string; course: string; url: string; code?: string; platform: string; note?: string }[]
 }
 
-describe('第一批内置真题网盘索引', () => {
-  it('24 条资料全部可渲染，链接都是有效百度网盘链接', () => {
-    expect(builtin.count).toBe(24)
-    expect(builtin.items).toHaveLength(24)
-    expect(new Set(builtin.items.map(item => item.id)).size).toBe(24)
-    expect(new Set(builtin.items.map(item => item.url)).size).toBe(24)
-    expect(new Set(builtin.items.map(item => item.course)).size).toBe(24)
+describe('内置真题网盘索引', () => {
+  it('78 条资料全部可渲染，链接都是有效百度网盘链接', () => {
+    expect(builtin.count).toBe(78)
+    expect(builtin.items).toHaveLength(78)
+    expect(new Set(builtin.items.map(item => item.id)).size).toBe(78)
+    expect(new Set(builtin.items.map(item => item.url)).size).toBe(78)
     for (const item of builtin.items) {
       expect(item.course).toBeTruthy()
       expect(item.code).toBeTruthy()
@@ -21,9 +20,10 @@ describe('第一批内置真题网盘索引', () => {
       expect(item.platform).toBe('百度网盘')
       expect(validNetdiskUrl(item.url)).toBe(item.url)
     }
-    expect(builtin.items.map(item => item.course)).toEqual(expect.arrayContaining(['农业生态学', '管理学', '理论力学']))
+    expect(builtin.items.map(item => item.course)).toEqual(expect.arrayContaining(['农业生态学', '管理学', '理论力学', '微观经济学', '中国近现代史纲要', '概率论与数理统计', '微积分C']))
+    expect(builtin.items.filter(item => item.code === '541w')).toHaveLength(54)
     // 军事理论原分享提取码校验失败，改用同内容的备用分享
-    expect(builtin.items.find(item => item.course === '军事理论')).toMatchObject({ code: 'xuuu' })
+    expect(builtin.items.find(item => item.course === '军事理论' && item.code === 'xuuu')).toMatchObject({ code: 'xuuu' })
   })
 
   it('纯网盘索引卡片点进去直接走网盘链接页，不出现 0 题背题入口', () => {

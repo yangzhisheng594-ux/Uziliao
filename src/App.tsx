@@ -86,7 +86,7 @@ import { ScrollMemory } from './lib/scrollMemory'
 
 type Page = 'home' | 'shelf' | 'documents' | 'courses' | 'notes' | 'settings' | 'import' | 'trash' | 'record' | 'quiz' | 'review' | 'timetable' | 'privacy' | 'search' | 'calendar' | 'fitness' | 'pickup' | 'campus' | 'tools' | 'life' | 'map' | 'agent' | 'radar' | 'cloud' | 'widgets'
 type ImportedDocLite = { id: string; name: string; size: number }
-type ImportOptions = { onImported?: (documents: ImportedDocLite[]) => void }
+type ImportOptions = { onImported?: (documents: ImportedDocLite[]) => void; collectionId?: string }
 
 const navItems: { id: Page; label: string; icon: typeof Home }[] = [
   { id: 'timetable', label: '课表', icon: CalendarDays },
@@ -298,6 +298,8 @@ function App() {
    */
   const pendingImportRef = useRef<{ files: File[]; course?: string; options?: ImportOptions } | null>(null)
   const [pendingImport, setPendingImport] = useState<{ files: File[]; course?: string; options?: ImportOptions } | null>(null)
+  // 选完文件到原生桥回调之间要记住「这次导入落到哪个资料集」
+  const pendingCollectionRef = useRef<string | null>(null)
   // 导入进行中用户又选了一批：排队接着导，不能再静默丢弃
   const importQueueRef = useRef<File[] | null>(null)
   // 「我的复习」点录音时要展开哪一条；进录音页后由 Recorder 消费一次
@@ -512,7 +514,8 @@ function App() {
   }
   useEffect(() => () => window.clearTimeout(importTimerRef.current), [])
 
-  const pickFiles = async (kind: ImportKind = 'all') => {
+  const pickFiles = async (kind: ImportKind = 'all', options?: ImportOptions) => {
+    pendingCollectionRef.current = options?.collectionId ?? null
     const bridge = (window as unknown as { LibraryImport?: { pick: (kind?: string) => void } }).LibraryImport
     if (bridge) { bridge.pick(kind); return }
     if ('__TAURI_INTERNALS__' in window) {
@@ -541,7 +544,10 @@ function App() {
           }
         }
         if (failedNames.length) setToast(`有 ${failedNames.length} 个文件读不了，已跳过：${failedNames.slice(0, 3).join('、')}`)
-        if (files.length) await importFiles(files)
+        if (files.length) {
+          pendingCollectionRef.current = null
+          await importFiles(files, undefined, options)
+        }
       } catch (error) {
         setToast(`选择文件失败：${error instanceof Error ? error.message : String(error)}`)
       }
@@ -595,7 +601,9 @@ function App() {
         const failures: string[] = []
         let routedIcs = false
         try {
-          const existing = new Set(documentsRef.current.filter(document => !document.deletedAt).map(document => document.hash))
+          const collectionId = pendingCollectionRef.current
+          const existingDocs = documentsRef.current.filter(document => !document.deletedAt)
+          const existing = new Set(existingDocs.map(document => document.hash))
           for (const file of files) {
             setImportLabel(file.name)
             try {
@@ -616,14 +624,22 @@ function App() {
                 bridge.acknowledge(file.id)
                 continue
               }
-              if (existing.has(file.hash)) { duplicates += 1; continue }
+              if (existing.has(file.hash)) {
+                duplicates += 1
+                // 文件已在资料库也要挂进当前资料集，否则「从手机导入」后资料集还是空的
+                if (collectionId) {
+                  const same = existingDocs.find(document => document.hash === file.hash)
+                  if (same && !same.shelfIds.includes(collectionId)) await putDocument({ ...same, shelfIds: [...same.shelfIds, collectionId] })
+                }
+                continue
+              }
               // 文件已在原生侧落盘并算好 SHA-256，这里只让 Rust 流式移入资料库并写元数据，JS 不碰字节
               const id = newId()
               await invoke('import_cached_file', { id, sourcePath: file.path })
               const extension = extensionOf(file.name) || 'file'
               await putDocument({
                 id, name: file.name, extension, size: file.size, hash: file.hash,
-                importedAt: Date.now(), lastReadAt: null, progress: 0, shelfIds: [],
+                importedAt: Date.now(), lastReadAt: null, progress: 0, shelfIds: collectionId ? [collectionId] : [],
                 course: selectedCourseRef.current, deletedAt: null, starredAt: null, pinnedAt: null, blob: new Blob(), cover: null,
               })
               existing.add(file.hash)
@@ -641,7 +657,7 @@ function App() {
                 const id = newId()
                 await putDocument({
                   id, name: file.name, extension, size: file.size, hash: file.hash,
-                  importedAt: Date.now(), lastReadAt: null, progress: 0, shelfIds: [],
+                  importedAt: Date.now(), lastReadAt: null, progress: 0, shelfIds: collectionId ? [collectionId] : [],
                   course: selectedCourseRef.current, deletedAt: null, starredAt: null, pinnedAt: null,
                   blob: new Blob([bytes]), cover: null,
                 })
@@ -655,6 +671,7 @@ function App() {
             }
           }
         } finally {
+          pendingCollectionRef.current = null
           importing.current = false
           setBusy(false)
           setImportLabel('')
@@ -783,6 +800,7 @@ function App() {
     const pending = pendingImportRef.current
     pendingImportRef.current = null
     const resolvedOptions = options ?? pending?.options
+    const collectionId = resolvedOptions?.collectionId
     importing.current = true
     setImportMenu(false)
     setBusy(true)
@@ -801,15 +819,17 @@ function App() {
           const hash = await hashFile(file)
           if (existingHashes.has(hash)) {
             duplicates += 1
-            // 从课程详情直接上传旧文件时，文件虽然早就在资料库，也要挂进这门课，
-            // 否则用户看到「重复」但资料夹还是空的。
+            // 从课程详情/资料集直接上传旧文件时，文件虽然早就在资料库，也要挂进这门课/这个资料集，
+            // 否则用户看到「重复」但点开的资料夹还是空的。
             const same = existingDocs.find(item => item.hash === hash)
-            if (same && courseOverride) {
-              // 文件早就在资料库，不代表它已经挂进这门课。以前只 push 进 importedDocs，
-              // 不写回 course，课程详情里永远看不到这份资料。
-              const linked = { ...same, course: courseOverride }
-              await putDocument(linked)
-              importedDocs.push(linked)
+            if (same && (courseOverride || collectionId)) {
+              let linked = same
+              if (courseOverride && linked.course !== courseOverride) linked = { ...linked, course: courseOverride }
+              if (collectionId && !linked.shelfIds.includes(collectionId)) linked = { ...linked, shelfIds: [...linked.shelfIds, collectionId] }
+              if (linked !== same) {
+                await putDocument(linked)
+                importedDocs.push(linked)
+              }
             }
             continue
           }
@@ -821,7 +841,7 @@ function App() {
             : createDocumentCover(file, file.name, course)).catch(() => null)
           const record: DocumentRecord = {
             id: newId(), name: file.name, extension, size: file.size, hash,
-            importedAt: Date.now(), lastReadAt: null, progress: 0, shelfIds: [],
+            importedAt: Date.now(), lastReadAt: null, progress: 0, shelfIds: collectionId ? [collectionId] : [],
             course, deletedAt: null, starredAt: null, pinnedAt: null, blob: file,
             cover,
           }
@@ -1160,12 +1180,12 @@ function App() {
       {mobileNav && <button type="button" className="scrim" aria-label="关闭导航" onClick={() => setMobileNav(false)} />}
       <main className="main-area">
         <header className="topbar"><button type="button" className="icon-button mobile-menu" aria-label="打开导航" onClick={() => setMobileNav(true)}><Menu size={19} /></button><div className="breadcrumbs"><span>U资料</span><ChevronRight size={14} /><b>{pageTitle}</b></div><div className="topbar-actions">{page !== 'record' && <label className="search-box"><Search size={16} /><input value={search} maxLength={100} aria-label="搜索资料、课程或笔记" onChange={event => handleSearchChange(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && search.trim()) { setPage('search'); event.currentTarget.blur() } }} placeholder="搜索资料、课程或笔记" /><kbd>⌘ K</kbd></label>}{page !== 'timetable' && <button type="button" className="button button-primary top-import" onClick={() => setImportMenu(true)} disabled={busy}><Plus size={16} />{busy ? '正在导入' : '导入资料'}</button>}{page !== 'timetable' && <button type="button" className="icon-button" aria-label="新建笔记" title="新建笔记" onClick={() => { setSelectedNote(null); setDraftNoteTitle(''); setDraftNoteContent(''); setDraftNoteAnchor(null); setModal('note') }}><FilePlus2 size={18} /></button>}</div></header>
-        <input ref={fileInput} className="visually-hidden" type="file" multiple onChange={event => { const files = Array.from(event.target.files ?? []); event.target.value = ''; if (files.length) void importFiles(files) }} />
+        <input ref={fileInput} className="visually-hidden" type="file" multiple onChange={event => { const files = Array.from(event.target.files ?? []); event.target.value = ''; const collectionId = pendingCollectionRef.current ?? undefined; pendingCollectionRef.current = null; if (files.length) void importFiles(files, undefined, collectionId ? { collectionId } : undefined) }} />
         <div className={`page-content ${pageAnim}`} key={page} hidden={page === 'record'}>
           {booting ? <Skeleton variant="grid" rows={8} /> : <>
           {page === 'home' && <HomePage documents={filteredDocuments} shelves={shelves} mode={viewMode} onMode={setViewMode} search={search} onSearch={handleSearchChange} onImport={() => setImportMenu(true)} onOpen={document => void openDocument(document)} onToggleStar={document => void toggleDocumentFlag(document, 'starredAt')} onLongPress={(document, x, y) => setTileMenu({ document, x, y, at: Date.now() })} onMenuClose={() => setTileMenu(null)} onBatchTrash={batchMoveToTrash} selectRequest={selectRequest?.page === 'home' ? selectRequest.id : null} onSelectRequestDone={() => setSelectRequest(null)} />}
           {page === 'shelf' && <section><PageHeading title={selectedShelf ? shelves.find(shelf => shelf.id === selectedShelf)?.name ?? '我的书架' : '我的书架'} actions={<button type="button" className="button button-secondary" onClick={() => { setDraftName(''); setModal('shelf') }}><Plus size={16} />新建书架</button>} /><div className="shelf-grid">{shelves.map((shelf, index) => <button type="button" key={shelf.id} className={`shelf-card ${selectedShelf === shelf.id ? 'selected' : ''}`} onClick={() => setSelectedShelf(selectedShelf === shelf.id ? null : shelf.id)}><div className={`shelf-cover shelf-art-${index % 6}`}><span>{shelf.name.slice(0, 1)}</span><div className="shelf-books"><i /><i /><i /></div></div><b>{shelf.name}</b><small>{liveDocuments.filter(document => document.shelfIds.includes(shelf.id)).length} 份资料</small><button type="button" className="shelf-remove" aria-label={`删除${shelf.name}`} onClick={async event => { event.stopPropagation(); if (!(await askConfirm('删除书架', `「${shelf.name}」会被删掉，书架里的资料不会被删除。`))) return; void deleteShelf(shelf.id).then(reload); if (selectedShelf === shelf.id) setSelectedShelf(null) }}><MoreHorizontal size={17} /></button></button>)}</div>{selectedShelf && <div className="shelf-filter-label"><span>书架内资料</span><button type="button" onClick={() => setSelectedShelf(null)}>清除筛选 <X size={14} /></button></div>}<DocumentCollection documents={filteredDocuments} mode={viewMode} onMode={setViewMode} onOpen={document => void openDocument(document)} onToggleStar={document => void toggleDocumentFlag(document, 'starredAt')} onLongPress={(document, x, y) => setTileMenu({ document, x, y, at: Date.now() })} emptyTitle={selectedShelf ? '这个书架还没有资料' : '还没有资料'} emptyAction={() => pickFiles()} onBatchTrash={batchMoveToTrash} selectRequest={selectRequest?.page === 'shelf' ? selectRequest.id : null} onSelectRequestDone={() => setSelectRequest(null)} /></section>}
-          {page === 'documents' && <DocumentsShelf documents={filteredDocuments} shelves={shelves} mode={viewMode} onMode={setViewMode} onOpen={document => void openDocument(document)} onToggleStar={document => void toggleDocumentFlag(document, 'starredAt')} onLongPress={(document, x, y) => setTileMenu({ document, x, y, at: Date.now() })} onMenuClose={() => setTileMenu(null)} search={search} onSearch={handleSearchChange} onImport={() => pickFiles()} onBatchTrash={batchMoveToTrash} selectRequest={selectRequest?.page === 'documents' ? selectRequest.id : null} onSelectRequestDone={() => setSelectRequest(null)} onCreateCollection={() => { setDraftName(''); setModal('collection') }} onDeleteCollection={shelf => void removeCollection(shelf)} onAddToCollection={addDocumentsToCollection} />}
+          {page === 'documents' && <DocumentsShelf documents={filteredDocuments} shelves={shelves} mode={viewMode} onMode={setViewMode} onOpen={document => void openDocument(document)} onToggleStar={document => void toggleDocumentFlag(document, 'starredAt')} onLongPress={(document, x, y) => setTileMenu({ document, x, y, at: Date.now() })} onMenuClose={() => setTileMenu(null)} search={search} onSearch={handleSearchChange} onImport={() => pickFiles()} onBatchTrash={batchMoveToTrash} selectRequest={selectRequest?.page === 'documents' ? selectRequest.id : null} onSelectRequestDone={() => setSelectRequest(null)} onCreateCollection={() => { setDraftName(''); setModal('collection') }} onDeleteCollection={shelf => void removeCollection(shelf)} onAddToCollection={addDocumentsToCollection} onImportToCollection={shelfId => { void pickFiles('all', { collectionId: shelfId }) }} />}
           {page === 'import' && <ImportPage busy={busy} onBack={() => goBackOrPage('timetable')} onLocalImport={() => pickFiles()} onScanDevice={scanLocalDocs} canScanDevice={Boolean((window as unknown as { LocalFiles?: unknown }).LocalFiles)} />}
           {page === 'courses' && <CoursesPage courses={courseNames} documents={liveDocuments} onBack={() => goBackOrPage('import')} onCreate={() => { setDraftName(''); setModal('course') }} onSelect={setSelectedCourse} selectedCourse={selectedCourse} onImport={() => pickFiles()} onOpen={document => void openDocument(document)} onRainImport={async (file, course) => { if (!await importFiles([file], course)) throw new Error("保存失败") }} />}
           {page === 'notes' && <NotesPage notes={filteredNotes} documents={liveDocuments} onCreate={() => { setSelectedNote(null); setDraftNoteTitle(''); setDraftNoteContent(''); setDraftNoteAnchor(null); setModal('note') }} onEdit={note => { setSelectedNote(note); setDraftNoteTitle(note.title); setDraftNoteContent(note.content); setDraftNoteAnchor(note.anchor ?? null); setModal('note') }} onOpenAnchor={note => { const target = note.documentId ? liveDocuments.find(document => document.id === note.documentId) : undefined; if (!target || !note.anchor) return; const locator: SearchLocator = note.anchor.kind === 'pdf' ? { kind: 'pdf', page: note.anchor.page ?? 1 } : note.anchor.kind === 'epub' ? { kind: 'epub', chapter: note.anchor.chapter ?? 0, cfi: note.anchor.cfi } : { kind: 'text', offset: note.anchor.offset ?? 0 }; void openDocument(target, locator) }} onDelete={async note => { if (await askConfirm('删除笔记', `「${note.title}」删掉后不能恢复。`)) void deleteNote(note.id).then(reload) }} onExport={exportNote} />}
@@ -1250,6 +1270,7 @@ function App() {
           {pendingImport.files.slice(0, 5).map((file, index) => <li key={`${file.name}-${file.size}-${index}`}>{file.name}<small>{Math.round(file.size / 1024)} KB</small></li>)}
           {pendingImport.files.length > 5 && <li className="more">还有 {pendingImport.files.length - 5} 个…</li>}
         </ul>
+        {pendingImport.options?.collectionId && <p className="import-confirm-hint">导入后会直接加入当前资料集</p>}
         <div className="modal-footer">
           <button type="button" className="button button-secondary" onClick={() => { pendingImportRef.current = null; setPendingImport(null) }}>取消</button>
           <button type="button" className="button button-primary" onClick={() => { const payload = pendingImport; setPendingImport(null); if (payload) void importFiles(payload.files, payload.course, payload.options) }}><Check size={16} />确认导入</button>

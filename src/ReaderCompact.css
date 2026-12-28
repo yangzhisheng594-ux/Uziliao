@@ -256,6 +256,76 @@
   max-height: none !important;
   overflow: visible !important;
 }
+/* Excel 自研表格视图：铺满屏宽，列宽按内容算，横向滑动看列，不再被插件压成窄条 */
+.xls-reader { display: flex; flex-direction: column; width: 100%; height: auto; min-height: 0; background: var(--c-fff); }
+.xls-tabs {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-3);
+  display: flex;
+  gap: 6px;
+  padding: 8px 12px;
+  overflow-x: auto;
+  background: var(--c-f4f6f3);
+  border-bottom: 1px solid var(--c-e6ebe6);
+}
+.xls-tabs button {
+  flex: none;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--c-6a7f70);
+  font: inherit;
+  font-size: var(--wr-fs-cap);
+}
+.xls-tabs button.is-active {
+  background: var(--c-fff);
+  border-color: var(--c-d5e0d6);
+  color: var(--c-2d3d33);
+  font-weight: 600;
+}
+.xls-scroll {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: visible;
+  -webkit-overflow-scrolling: touch;
+  background: var(--c-fff);
+}
+.xls-table {
+  border-collapse: collapse;
+  table-layout: fixed;
+  min-width: 100%;
+  background: var(--c-fff);
+  color: var(--c-2d3d33);
+  font-size: var(--wr-fs-cap);
+}
+.xls-table th,
+.xls-table td {
+  border: 1px solid var(--c-e3e8e3);
+  padding: 6px 8px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+  vertical-align: middle;
+  text-align: left;
+}
+.xls-table .xls-rownum {
+  position: sticky;
+  left: 0;
+  z-index: var(--z-1);
+  width: 44px;
+  min-width: 44px;
+  background: var(--c-f4f7f4);
+  color: var(--c-8b948d);
+  font-weight: 500;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.xls-table tr.is-first-row td { background: var(--c-f7faf7); font-weight: 600; }
+.xls-truncated { margin: 0; padding: 10px 14px; background: var(--c-fff); color: var(--c-8b948d); font-size: var(--wr-fs-cap); }
 .reader-zoom-float { display: none; }
 
 @media (max-width: 760px) {

@@ -625,6 +625,7 @@ body, button, input, textarea, select { font-family: var(--wr-font-ui); font-syn
 }
 .import-confirm-list li small { flex: 0 0 auto; font-size: var(--wr-fs-cap); color: var(--wr-text-3); }
 .import-confirm-list li.more { justify-content: center; color: var(--wr-text-3); font-size: var(--wr-fs-cap); }
+.import-confirm-hint { margin: 10px 0 0; color: var(--wr-text-2); font-size: var(--wr-fs-cap); }
 /* ===== 1.0.19 修复 ===== */
 
 /* 资料库页顶部让开状态栏。原来 padding-top 只有 18px，标题直接压在时间/电量底下。 */

@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import type { MouseEvent as ReactMouseEvent, TouchEvent as ReactTouchEvent, TouchList as ReactTouchList } from 'react'
+import type { MouseEvent as ReactMouseEvent } from 'react'
 import { CalendarDays, ChevronLeft, ChevronRight, Download, FileJson, Minus, Plus, Upload } from 'lucide-react'
 import { ICS_ACCEPT } from './lib/filetypes'
 import {
@@ -22,7 +22,6 @@ import { saveTextFile } from './lib/saveTextFile'
 import { overlapLayout } from './lib/timetableOverlap'
 import { readText, writeText } from './lib/safeStorage'
 import { formatDayTitle, formatWeekLabel } from './lib/scheduleLabels'
-import { swipeEnd, swipeMove, swipeStart, type SwipePoint, type SwipeState } from './lib/timetableSwipe'
 import { openExternal } from './lib/links'
 import { CourseDetail } from './CourseDetail'
 import { AddCoursePage, type AddCourseValues, type CourseSegment } from './AddCoursePage'
@@ -36,15 +35,6 @@ function colorOf(name: string): string {
   let hash = 0
   for (let index = 0; index < name.length; index += 1) hash = (hash * 31 + name.charCodeAt(index)) >>> 0
   return COURSE_COLORS[hash % COURSE_COLORS.length]
-}
-
-function touchPoints(list: ReactTouchList): SwipePoint[] {
-  const points: SwipePoint[] = []
-  for (let index = 0; index < list.length; index += 1) {
-    const touch = list[index]
-    points.push({ id: touch.identifier, x: touch.clientX, y: touch.clientY })
-  }
-  return points
 }
 
 type DocLite = { id: string; name: string; extension: string; size: number; importedAt: number; course: string }
@@ -81,37 +71,66 @@ export function TimetablePage({ documents, onOpenDocument, onOpenRecording, onIm
   const [wechatHint, setWechatHint] = useState('')
   const [icsPaste, setIcsPaste] = useState('')
   const [activeBlock, setActiveBlock] = useState<CourseBlock | null>(null)
+  const [activeBlockWeek, setActiveBlockWeek] = useState<number | null>(null)
   const [viewWeek, setViewWeek] = useState(() => weekOf(loadTerm(), new Date()) || 1)
   // 周数输入框的本地草稿：允许中途清空重打，不会一删就跳回 1，也不会把输入黏住
   const [weekDraft, setWeekDraft] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
   const jsonFileRef = useRef<HTMLInputElement>(null)
   const tableFileRef = useRef<HTMLInputElement>(null)
-  const swipeRef = useRef<SwipeState | null>(null)
-  // 横滑过程实时的位移和方向：让手指一划就有反馈，不用等松手才知道切没切
-  const [dragX, setDragX] = useState(0)
-  const [settling, setSettling] = useState(false)
-  const draggingRef = useRef(false)
-  const axisRef = useRef<'h' | 'v' | null>(null)
-  const lastMoveRef = useRef({ x: 0, t: 0 })
-  const velocityRef = useRef(0)
-  const settleTimerRef = useRef<number | null>(null)
-  const boardWidthRef = useRef(360)
-  const committedRef = useRef(false)
+  const viewportRef = useRef<HTMLDivElement>(null)
+  const scrollRafRef = useRef(0)
+  const scrollLockRef = useRef<number | null>(null)
+  const scrollLockTimerRef = useRef<number | null>(null)
+  const lastScrollWeekRef = useRef(0)
   const suppressTapRef = useRef(0)
 
   useEffect(() => () => {
-    if (settleTimerRef.current) window.clearTimeout(settleTimerRef.current)
+    if (scrollRafRef.current) cancelAnimationFrame(scrollRafRef.current)
+    if (scrollLockTimerRef.current) window.clearTimeout(scrollLockTimerRef.current)
   }, [])
 
-  const cancelSlide = useCallback(() => {
-    if (settleTimerRef.current) { window.clearTimeout(settleTimerRef.current); settleTimerRef.current = null }
-    committedRef.current = false
-    draggingRef.current = false
-    axisRef.current = null
-    swipeRef.current = null
-    setSettling(false)
-    setDragX(0)
+  /** 程序切周时把横向滚动条送到目标周；页面上直接左右拖是自由滚动，不回弹。 */
+  const scrollToWeek = useCallback((week: number, smooth = false) => {
+    const el = viewportRef.current
+    if (!el) return
+    const width = el.clientWidth
+    if (!width) return
+    const target = Math.max(1, week)
+    if (scrollLockTimerRef.current) window.clearTimeout(scrollLockTimerRef.current)
+    scrollLockRef.current = target
+    lastScrollWeekRef.current = target
+    const maxLeft = Math.max(0, el.scrollWidth - width)
+    const left = Math.min((target - 1) * width, maxLeft)
+    el.scrollTo({ left, behavior: smooth ? 'smooth' : 'auto' })
+    // 平滑滚动期间不要被 onScroll 的中间周次把标题带跑；到站或超时后释放
+    scrollLockTimerRef.current = window.setTimeout(() => {
+      scrollLockRef.current = null
+      scrollLockTimerRef.current = null
+    }, smooth ? 700 : 80)
+  }, [])
+
+  /** 横向滚动停在两周边界之间时，表头以左边露出的那一周为准，不强行吸回整周。 */
+  const handleViewportScroll = useCallback(() => {
+    if (scrollRafRef.current) return
+    scrollRafRef.current = requestAnimationFrame(() => {
+      scrollRafRef.current = 0
+      const el = viewportRef.current
+      if (!el) return
+      suppressTapRef.current = Date.now() + 180
+      const width = el.clientWidth || 1
+      const lock = scrollLockRef.current
+      if (lock !== null) {
+        // 平滑滚动还没到目标周：忽略中间位置；到站后释放锁
+        if (Math.abs(el.scrollLeft - (lock - 1) * width) > 2 && el.scrollLeft < Math.max(0, el.scrollWidth - width) - 2) return
+        scrollLockRef.current = null
+        return
+      }
+      const next = Math.min(Math.max(1, Math.floor((el.scrollLeft + 2) / width) + 1), Math.round(el.scrollWidth / width))
+      if (next === lastScrollWeekRef.current) return
+      lastScrollWeekRef.current = next
+      setViewWeek(next)
+    })
   }, [])
 
   // 查日期不在本学期这类轻提示只飘一下，不长期占着课表上方
@@ -128,12 +147,11 @@ export function TimetablePage({ documents, onOpenDocument, onOpenRecording, onIm
     return () => window.clearTimeout(timer)
   }, [importToast])
 
-  // 课表里的四层浮层和横滑手势也要吃返回键（B032）：拖到一半按返回先归位，不能留脏态
+  // 课表里的四层浮层吃返回键（B032）：按返回逐层收起
   useEffect(() => {
     const back = (event: Event) => {
-      if (settling || draggingRef.current) { event.preventDefault(); cancelSlide(); return }
       if (importFailure) { event.preventDefault(); setImportFailure(null); return }
-      if (activeBlock) { event.preventDefault(); setActiveBlock(null); return }
+      if (activeBlock) { event.preventDefault(); setActiveBlock(null); setActiveBlockWeek(null); return }
       if (rangeSheet) { event.preventDefault(); setRangeSheet(false); return }
       if (adding) { event.preventDefault(); setAdding(null); return }
       if (importGuide) { event.preventDefault(); setImportGuide(false); return }
@@ -142,7 +160,7 @@ export function TimetablePage({ documents, onOpenDocument, onOpenRecording, onIm
     }
     window.addEventListener('library-back', back)
     return () => window.removeEventListener('library-back', back)
-  }, [activeBlock, rangeSheet, adding, importGuide, jumpOpen, preview, settling, cancelSlide, importFailure])
+  }, [activeBlock, rangeSheet, adding, importGuide, jumpOpen, preview, importFailure])
 
   const persist = useCallback((next: CourseBlock[]) => {
     setBlocks(next)
@@ -203,7 +221,7 @@ export function TimetablePage({ documents, onOpenDocument, onOpenRecording, onIm
       setTerm(next)
       saveTerm(next)
       const week = weekOf(next, new Date())
-      if (week) setViewWeek(week)
+      if (week) { setViewWeek(week); scrollToWeek(week) }
     }
     setImportFailure(null)
     setImportGuide(false)
@@ -302,25 +320,41 @@ export function TimetablePage({ documents, onOpenDocument, onOpenRecording, onIm
   const maxWeek = maxWeekFor(blocks, term, currentWeek)
   const safeWeek = Math.min(Math.max(viewWeek, 1), maxWeek)
 
+  const goToWeek = useCallback((week: number, smooth = false) => {
+    const target = Math.min(maxWeek, Math.max(1, week))
+    setPreview(null)
+    setViewWeek(target)
+    scrollToWeek(target, smooth)
+  }, [maxWeek, scrollToWeek])
+
   // 当前点开的那节课：用真实日期当「分课」目录的键；学期没设开始日就退回第几周+星期几
   const activeSession = useMemo(() => {
     if (!activeBlock) return null
     const weekdayLabel = WEEKDAY_LABELS[activeBlock.weekday - 1] ?? '?'
+    const blockWeek = activeBlockWeek ?? safeWeek
     if (term.startDate) {
       const base = new Date(`${term.startDate}T00:00:00`)
       if (!Number.isNaN(base.getTime())) {
         const date = new Date(base)
-        date.setDate(base.getDate() + (safeWeek - 1) * 7 + (activeBlock.weekday - 1))
+        date.setDate(base.getDate() + (blockWeek - 1) * 7 + (activeBlock.weekday - 1))
         const ymd = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
         return { key: ymd, label: `${date.getMonth() + 1}/${date.getDate()} 周${weekdayLabel}` }
       }
     }
-    return { key: `w${safeWeek}-d${activeBlock.weekday}`, label: `第 ${safeWeek} 周 周${weekdayLabel}` }
-  }, [activeBlock, safeWeek, term.startDate])
+    return { key: `w${blockWeek}-d${activeBlock.weekday}`, label: `第 ${blockWeek} 周 周${weekdayLabel}` }
+  }, [activeBlock, activeBlockWeek, safeWeek, term.startDate])
 
   useEffect(() => {
-    if (currentWeek) setViewWeek(currentWeek)
-  }, [currentWeek])
+    if (currentWeek) { setViewWeek(currentWeek); scrollToWeek(currentWeek) }
+  }, [currentWeek, scrollToWeek])
+
+  // 课表从空到有（导入/添课后网格才挂载）时，把滚动位置对齐到当前周
+  useEffect(() => {
+    const el = viewportRef.current
+    if (!el || !el.clientWidth) return
+    el.scrollLeft = (safeWeek - 1) * el.clientWidth
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [blocks.length])
 
   // 换周就收起表头点出来的列高亮：它只说明「这一周这天的安排」
   useEffect(() => { setFocusWeekday(0) }, [safeWeek])
@@ -389,7 +423,7 @@ export function TimetablePage({ documents, onOpenDocument, onOpenRecording, onIm
     }
     setImportNote('')
     setPreview(null)
-    setViewWeek(Math.min(Math.max(week, 1), maxWeek))
+    goToWeek(week, true)
   }
 
   const ymdOf = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
@@ -486,142 +520,6 @@ export function TimetablePage({ documents, onOpenDocument, onOpenRecording, onIm
     setRangeSheet(false)
   }
 
-  // 左右滑切周：先锁方向再加阻力。竖向滚动一旦占了上风，本次手势就不再劫持。
-  // 多指规则：拖动中第二根手指按下只把当前画面定住，不重置起点、不弹走；抬起后接着跟手。
-  const handleBoardTouchStart = (event: ReactTouchEvent<HTMLDivElement>) => {
-    if (settling) return
-    // 详情/弹层开着时不许横滑换周，否则背景周变了、弹层里的课还是旧周的
-    if (activeBlock || rangeSheet || jumpOpen || importGuide || adding) return
-    const points = touchPoints(event.touches)
-    const prev = swipeRef.current
-    const next = swipeStart(points, prev)
-    if (!next) return
-    swipeRef.current = next
-    if (prev) {
-      // 已经在拖：第二根手指按下只冻结画面，不重置位移、不结算
-      velocityRef.current = 0
-      return
-    }
-    if (settleTimerRef.current) {
-      window.clearTimeout(settleTimerRef.current)
-      settleTimerRef.current = null
-    }
-    boardWidthRef.current = event.currentTarget.clientWidth || 360
-    draggingRef.current = false
-    axisRef.current = null
-    velocityRef.current = 0
-    committedRef.current = false
-    const first = points[0]
-    lastMoveRef.current = { x: first?.x ?? 0, t: performance.now() }
-    setDragX(0)
-  }
-
-  /** 手指还在屏上就跟着走：横向明确占优才接管，位移按阻尼曲线走，越滑越沉；多指按住时定住。 */
-  const handleBoardTouchMove = (event: ReactTouchEvent<HTMLDivElement>) => {
-    const state = swipeRef.current
-    if (!state) return
-    const points = touchPoints(event.touches)
-    const nowMs = performance.now()
-    const result = swipeMove(state, points)
-    swipeRef.current = result.state
-    if (!result.moved) {
-      // 多指按住期间画面定住不动；恢复单指后的第一帧只重算基准，不跳位移
-      velocityRef.current = 0
-      if (!result.state.frozen && points.length === 1) lastMoveRef.current = { x: points[0].x, t: nowMs }
-      if (axisRef.current === 'h' && event.cancelable) event.preventDefault()
-      return
-    }
-    const touch = points[0]
-    const dx = result.state.dx
-    const dy = result.state.dy
-
-    if (!axisRef.current) {
-      if (Math.abs(dx) < 12 && Math.abs(dy) < 12) return
-      // 竖向优先：上下滑列表时永远不切周，避免误触
-      if (Math.abs(dy) >= Math.abs(dx) * 0.9) {
-        axisRef.current = 'v'
-        return
-      }
-      if (Math.abs(dx) < 16 || Math.abs(dx) < Math.abs(dy) * 1.45) return
-      // 锁定横滑，从锁定点重新计位移，手指不用先走一段空路；之后多指按下也按这份位移冻结
-      axisRef.current = 'h'
-      draggingRef.current = true
-      swipeRef.current = { ...result.state, startX: touch.x, startY: touch.y, dx: 0, dy: 0 }
-      lastMoveRef.current = { x: touch.x, t: nowMs }
-      velocityRef.current = 0
-      suppressTapRef.current = Date.now() + 400
-      return
-    }
-    if (axisRef.current === 'v') return
-    if (event.cancelable) event.preventDefault()
-
-    const dt = Math.max(8, nowMs - lastMoveRef.current.t)
-    const instant = (touch.x - lastMoveRef.current.x) / dt
-    velocityRef.current = velocityRef.current * 0.65 + instant * 0.35
-    lastMoveRef.current = { x: touch.x, t: nowMs }
-
-    // 苹果式橡皮筋：拉得越远越沉，松手回弹；到头再翻倍变硬
-    const width = boardWidthRef.current || 360
-    const travel = Math.abs(dx)
-    const atEdge = (dx > 0 && safeWeek <= 1) || (dx < 0 && safeWeek >= maxWeek)
-    const rubber = atEdge ? 1.15 : 0.58
-    const damped = (1 - 1 / (travel * rubber / width + 1)) * width / rubber
-    setDragX(Math.sign(dx) * damped)
-  }
-
-  const handleBoardTouchEnd = (event: ReactTouchEvent<HTMLDivElement>) => {
-    const state = swipeRef.current
-    if (!state) return
-    if (committedRef.current) return
-    const remaining = touchPoints(event.touches)
-    const result = swipeEnd(state, remaining)
-    swipeRef.current = result.state
-    if (!result.finished) {
-      // 还有手指按在屏上：停在当前位移，不结算也不弹走；跟手权交给剩下那根手指
-      velocityRef.current = 0
-      if (remaining[0]) lastMoveRef.current = { x: remaining[0].x, t: performance.now() }
-      return
-    }
-    const dx = result.dx
-    const dy = result.dy
-    const wasDragging = draggingRef.current
-    const speed = Math.abs(velocityRef.current)
-    const width = boardWidthRef.current || 360
-    draggingRef.current = false
-    axisRef.current = null
-
-    if (!wasDragging) {
-      setDragX(0)
-      return
-    }
-
-    suppressTapRef.current = Date.now() + 380
-    setPreview(null)
-    setRangeSheet(false)
-    const goingNext = dx < 0
-    const canMove = goingNext ? safeWeek < maxWeek : safeWeek > 1
-    // 要么滑够远，要么快速一甩；斜着滑、轻轻蹭一下都不切
-    const far = Math.abs(dx) > 84 && Math.abs(dx) > Math.abs(dy) * 1.15
-    const flick = Math.abs(dx) > 38 && Math.abs(dx) > Math.abs(dy) * 1.35 && speed > 0.55
-    const commit = canMove && !adding && (far || flick)
-
-    if (!commit) {
-      setDragX(0)
-      return
-    }
-    // 松手后先把这一页顺滑地送出去，再换周，避免瞬间跳页
-    committedRef.current = true
-    setSettling(true)
-    setDragX(goingNext ? -width : width)
-    settleTimerRef.current = window.setTimeout(() => {
-      settleTimerRef.current = null
-      setViewWeek(current => Math.max(1, Math.min(maxWeek, current + (goingNext ? 1 : -1))))
-      setDragX(0)
-      setSettling(false)
-      suppressTapRef.current = Date.now() + 220
-    }, 400)
-  }
-
   const saveCourse = (values: AddCourseValues) => {
     const stamp = Date.now().toString(36)
     const next = values.segments.map((segment, index): CourseBlock => ({
@@ -670,18 +568,12 @@ export function TimetablePage({ documents, onOpenDocument, onOpenRecording, onIm
     })
   }
 
-  /** 滑到边上的那一周（没有就 null，不给空白页）。 */
-  const ghostWeek = dragX < 0
-    ? (safeWeek < maxWeek ? safeWeek + 1 : null)
-    : dragX > 0
-      ? (safeWeek > 1 ? safeWeek - 1 : null)
-      : null
-
-  /** 一周的网格：当前页可点，隔壁页只用来做滑动预览，不接事件。 */
-  const renderWeekPanel = (week: number, interactive: boolean) => {
-    const panelLanes = interactive ? lanes : weekSchedule(blocks, week)
-    const panelDates = week === safeWeek ? dates : datesFor(week)
-    const panelSpot = interactive ? preview : null
+  /** 一周的网格：每一周都真实渲染在横向轨道里，左右拖可以停在任意跨周位置。 */
+  const renderWeekPanel = (week: number) => {
+    const isBase = week === safeWeek
+    const panelLanes = isBase ? lanes : weekSchedule(blocks, week)
+    const panelDates = isBase ? dates : datesFor(week)
+    const panelSpot = isBase ? preview : null
     return <>
       <div className="tt-days">
         <div className="tt-days-corner" aria-label={`第 ${week} 周`}>
@@ -691,19 +583,20 @@ export function TimetablePage({ documents, onOpenDocument, onOpenRecording, onIm
         </div>
         {WEEKDAY_LABELS.map((label, index) => {
           const isToday = currentWeek === week && today === index + 1
-          const isPicked = interactive && pickedWeekday === index + 1
-          const isFocus = interactive && focusWeekday === index + 1
+          const isPicked = isBase && pickedWeekday === index + 1
+          const isFocus = isBase && focusWeekday === index + 1
           return <div
             className={`tt-day-cell${isToday ? ' is-today' : ''}${isPicked ? ' is-picked' : ''}${isFocus ? ' is-focus' : ''}`}
             key={label}
-            role={interactive ? 'button' : undefined}
-            aria-pressed={interactive ? isFocus : undefined}
-            aria-label={interactive ? `查看周${label}` : undefined}
-            onClick={interactive ? event => {
+            role="button"
+            aria-pressed={isFocus}
+            aria-label={`查看第${week}周周${label}`}
+            onClick={event => {
               event.stopPropagation()
+              if (!isBase) { goToWeek(week, true); return }
               setFocusWeekday(prev => prev === index + 1 ? 0 : index + 1)
               if (isPicked) setPickedDate('')
-            } : undefined}
+            }}
           >
             <b>周{label}</b>
             <small>{panelDates[index] ?? ''}</small>
@@ -711,12 +604,7 @@ export function TimetablePage({ documents, onOpenDocument, onOpenRecording, onIm
         })}
       </div>
 
-      <div className="tt-board"
-        onClickCapture={interactive ? event => {
-          // 刚刚横滑切周，别再把这个 click 当成点课程/点空白
-          if (Date.now() < suppressTapRef.current) { event.preventDefault(); event.stopPropagation() }
-        } : undefined}
-      >
+      <div className="tt-board">
         <div className="tt-times">
           {slots.map(item => <div className="tt-time-cell" key={item.slot}>
             <b>{item.slot}</b>
@@ -728,7 +616,10 @@ export function TimetablePage({ documents, onOpenDocument, onOpenRecording, onIm
           {panelLanes.map((lane, index) => {
             const spot = panelSpot?.weekday === index + 1 ? panelSpot : null
             const layout = overlapLayout(lane)
-            return <div className="tt-lane" key={index + 1} role={interactive ? 'button' : undefined} tabIndex={interactive ? 0 : undefined} aria-label={interactive ? `周${WEEKDAY_LABELS[index]}空白处添课` : undefined} onClick={interactive ? event => handleLaneClick(event, index) : undefined} onKeyDown={interactive ? event => { if (event.key !== 'Enter' && event.key !== ' ') return; event.preventDefault(); const run = freeRunAt(index + 1, 1); if (!run) return; const count = Math.min(2, run.high - run.low + 1); setPreviewRun(run); setPreviewCount(count); setPreview(rangeForCount(run, count)); setRangeSheet(false) } : undefined}>
+            return <div className="tt-lane" key={index + 1} role="button" tabIndex={0} aria-label={`第${week}周周${WEEKDAY_LABELS[index]}空白处添课`} onClick={event => {
+              if (!isBase) { goToWeek(week, true); return }
+              handleLaneClick(event, index)
+            }} onKeyDown={event => { if (event.key !== 'Enter' && event.key !== ' ') return; event.preventDefault(); const run = freeRunAt(index + 1, 1); if (!run) return; const count = Math.min(2, run.high - run.low + 1); setPreviewRun(run); setPreviewCount(count); setPreview(rangeForCount(run, count)); setRangeSheet(false) }}>
               {lane.map(block => {
                 const from = Math.max(1, Math.min(block.startSlot, TOTAL_ROWS))
                 const to = Math.max(from, Math.min(block.endSlot, TOTAL_ROWS))
@@ -739,7 +630,6 @@ export function TimetablePage({ documents, onOpenDocument, onOpenRecording, onIm
                 return <button type="button"
                   className={`tt-block${to === from ? ' is-short' : ''}${stacked ? ' is-stacked' : ''}`}
                   key={block.id}
-                  tabIndex={interactive ? 0 : -1}
                   aria-label={`${block.name} ${block.room}`}
                   title={`${block.name}${block.room ? ` @${block.room}` : ''}`}
                   style={stacked ? {
@@ -750,7 +640,7 @@ export function TimetablePage({ documents, onOpenDocument, onOpenRecording, onIm
                     width: `calc(${100 / Math.max(1, slot?.count ?? 1)}% - 2px)`,
                     right: 'auto',
                   } : { top: `calc(${top}% + 1px)`, height: `calc(${height}% - 2px)`, background: colorOf(block.name) }}
-                  onClick={interactive ? () => setActiveBlock(block) : undefined}
+                  onClick={() => { setActiveBlock(block); setActiveBlockWeek(week) }}
                 >
                   <b>{block.name}</b>
                   {block.room && to > from && <small>@{block.room}</small>}
@@ -771,7 +661,7 @@ export function TimetablePage({ documents, onOpenDocument, onOpenRecording, onIm
           })}
         </div>
       </div>
-      {interactive && focusWeekday > 0 && <div className="tt-focus-column" aria-hidden="true">
+      {isBase && focusWeekday > 0 && <div className="tt-focus-column" aria-hidden="true">
         <i style={{ gridColumn: focusWeekday + 1 }} />
       </div>}
     </>
@@ -780,7 +670,7 @@ export function TimetablePage({ documents, onOpenDocument, onOpenRecording, onIm
   return <section className="tt">
     <header className="tt-head">
       <div className="tt-week-nav">
-        <button type="button" aria-label="上一周" onClick={() => { setPreview(null); setViewWeek(Math.max(1, safeWeek - 1)) }} disabled={safeWeek <= 1}>
+        <button type="button" aria-label="上一周" onClick={() => goToWeek(safeWeek - 1, true)} disabled={safeWeek <= 1}>
           <ChevronLeft size={20} />
         </button>
         <label className="tt-week-number" aria-label="跳到第几周">
@@ -798,7 +688,7 @@ export function TimetablePage({ documents, onOpenDocument, onOpenRecording, onIm
               const next = Number(raw)
               if (raw !== '' && Number.isFinite(next) && next >= 1) {
                 setPreview(null)
-                setViewWeek(Math.min(maxWeek, Math.max(1, Math.trunc(next))))
+                goToWeek(Math.trunc(next))
               }
             }}
             onBlur={() => setWeekDraft(String(safeWeek))}
@@ -813,7 +703,7 @@ export function TimetablePage({ documents, onOpenDocument, onOpenRecording, onIm
               : ''}</small>
           </button>
         </div>
-        <button type="button" aria-label="下一周" onClick={() => { setPreview(null); setViewWeek(Math.min(maxWeek, safeWeek + 1)) }} disabled={safeWeek >= maxWeek}>
+        <button type="button" aria-label="下一周" onClick={() => goToWeek(safeWeek + 1, true)} disabled={safeWeek >= maxWeek}>
           <ChevronRight size={20} />
         </button>
       </div>
@@ -961,33 +851,19 @@ export function TimetablePage({ documents, onOpenDocument, onOpenRecording, onIm
         </div>
       </div>
       : <>
-        <div className="tt-swipe-viewport">
-          {ghostWeek !== null && <div
-            className={`tt-week tt-week-ghost ${dragX < 0 ? 'is-next' : 'is-prev'}`}
-            aria-hidden="true"
-            key={`ghost-${ghostWeek}`}
-            style={{
-              transform: `translate3d(${dragX}px, 0, 0)`,
-              opacity: 0.72 + 0.28 * Math.min(1, Math.abs(dragX) / ((boardWidthRef.current || 360) * 0.5)),
-              transition: draggingRef.current ? 'none' : settling ? 'transform .4s cubic-bezier(.32,.72,0,1), opacity .3s ease' : 'transform .56s cubic-bezier(.16,1,.3,1)',
-            }}
-          >{renderWeekPanel(ghostWeek, false)}</div>}
-          <div className="tt-week" key={safeWeek}
-            onTouchStart={handleBoardTouchStart}
-            onTouchMove={handleBoardTouchMove}
-            onTouchEnd={handleBoardTouchEnd}
-            onTouchCancel={() => {
-              if (settleTimerRef.current) { window.clearTimeout(settleTimerRef.current); settleTimerRef.current = null }
-              swipeRef.current = null; draggingRef.current = false; axisRef.current = null; committedRef.current = false; setSettling(false); setDragX(0)
-            }}
-            style={{
-              transform: dragX ? `translate3d(${dragX}px, 0, 0)` : undefined,
-              transition: draggingRef.current ? 'none' : settling ? 'transform .4s cubic-bezier(.32,.72,0,1)' : 'transform .56s cubic-bezier(.16,1,.3,1)',
-              touchAction: 'pan-y',
-            }}
-          >
-            {renderWeekPanel(safeWeek, true)}
-          </div>
+        <div className="tt-swipe-viewport" ref={viewportRef}
+          onScroll={handleViewportScroll}
+          onPointerDown={() => { scrollLockRef.current = null }}
+          onTouchStart={() => { scrollLockRef.current = null }}
+          onClickCapture={event => {
+            // 刚刚横滑，别再把这个 click 当成点课程/点空白
+            if (Date.now() < suppressTapRef.current) { event.preventDefault(); event.stopPropagation() }
+          }}
+        >
+          {Array.from({ length: maxWeek }, (_, index) => index + 1).map(week =>
+            <div className={`tt-week${week === safeWeek ? ' is-current' : ''}`} key={week}>
+              {renderWeekPanel(week)}
+            </div>)}
         </div>
 
         {dayCount === 0 && blocks.length > 0 &&
@@ -1000,7 +876,7 @@ export function TimetablePage({ documents, onOpenDocument, onOpenRecording, onIm
     {Boolean(currentWeek) && safeWeek !== currentWeek && createPortal(<button
       type="button"
       className="tt-back-float"
-      onClick={() => { setPreview(null); setViewWeek(currentWeek) }}
+      onClick={() => goToWeek(currentWeek, true)}
     >切回本周</button>, document.body)}
 
     {rangeSheet && previewRun && preview && (() => {
@@ -1044,14 +920,14 @@ export function TimetablePage({ documents, onOpenDocument, onOpenRecording, onIm
       sessionKey={activeSession.key}
       sessionLabel={activeSession.label}
       documents={documents}
-      onClose={() => setActiveBlock(null)}
+      onClose={() => { setActiveBlock(null); setActiveBlockWeek(null) }}
       onSave={next => {
         // 只改被编辑的这一块。以前按 courseKey 模糊匹配批量改名，
         // 「高数(上)」「高数(下)」会被一起改，而资料只搬了其中一块，其它块课件变孤儿。
         persist(blocks.map(item => (item.id === next.id ? next : item)))
         setActiveBlock(next)
       }}
-      onDelete={id => { remove(id); setActiveBlock(null) }}
+      onDelete={id => { remove(id); setActiveBlock(null); setActiveBlockWeek(null) }}
       onOpenDocument={onOpenDocument}
       onOpenRecording={onOpenRecording}
       onImport={(files, options) => onImport(files, activeBlock.name, options)}

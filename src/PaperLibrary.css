@@ -800,6 +800,14 @@
   padding: 0 2px; color: var(--wr-text-3); font-size: calc(11px * var(--fs-s, 1));
 }
 .paper-index-summary b { color: var(--wr-text); font-weight: 600; font-size: calc(12px * var(--fs-s, 1)); white-space: nowrap; }
+.paper-sort-toggle {
+  display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 9px;
+  border: 1px solid var(--wr-line); border-radius: 999px; background: var(--wr-page);
+  color: var(--wr-text-2); font: inherit; line-height: 1;
+  -webkit-tap-highlight-color: transparent;
+}
+.paper-sort-toggle.is-hot { border-color: color-mix(in srgb, var(--wr-accent) 38%, var(--wr-line)); color: var(--wr-accent); background: var(--wr-accent-weak); }
+.paper-sort-toggle:active { transform: scale(.97); }
 .paper-alpha-groups { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .paper-letter-group { display: flex; flex-direction: column; gap: 5px; min-width: 0; scroll-margin-top: 64px; }
 .paper-letter-head { display: flex; align-items: baseline; gap: 6px; padding: 5px 2px 1px; color: var(--wr-accent); }

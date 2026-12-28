@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  ArrowLeft, ChevronLeft, ChevronRight, Cloud, FilePlus2, FileText,
+  ArrowLeft, ArrowUpDown, ChevronLeft, ChevronRight, Cloud, FilePlus2, FileText,
   MessageCircle, Play, Plus, ShieldCheck, SlidersHorizontal, Star, ThumbsUp, Trash2, X,
 } from 'lucide-react'
 import {
@@ -22,6 +22,7 @@ import { useGridCols, nextGridCols } from './lib/gridDensity'
 import { openExternal, validNetdiskUrl } from './lib/links'
 import { useCoverPreload } from './lib/coverPrefs'
 import { PINYIN_INDEX_LETTERS, groupByPinyin } from './lib/pinyinIndex'
+import { sortByHeat, type PaperSortMode } from './lib/paperHeat'
 import './PaperLibrary.css'
 
 type FilterId = 'all' | 'original' | 'answer' | 'drill' | PaperType
@@ -967,6 +968,7 @@ export function PaperLibrary({ onActiveChange, query: queryProp, onQuery }: { on
   const [filterOpen, setFilterOpen] = useState(false)
   const [gridCols, setGridCols] = useGridCols()
   const [activeLetter, setActiveLetter] = useState('')
+  const [sortMode, setSortMode] = useState<PaperSortMode>('pinyin')
   const [isIndexDragging, setIsIndexDragging] = useState(false)
   const indexRailRef = useRef<HTMLDivElement | null>(null)
   const indexingRef = useRef(false)
@@ -1094,10 +1096,17 @@ export function PaperLibrary({ onActiveChange, query: queryProp, onQuery }: { on
     : []
 
   const hasQuery = Boolean(query.trim())
-  // 列表按课程拼音首字母 A→Z 分组，和微信联系人一样用右侧字母条快速跳转
-  const letterGroups = hasQuery ? [] : groupByPinyin(docHits, doc => doc.course)
+  // 列表按课程拼音首字母 A→Z 分组，和微信联系人一样用右侧字母条快速跳转；切到热度排序时不分字母
+  const letterGroups = hasQuery || sortMode === 'hot' ? [] : groupByPinyin(docHits, doc => doc.course)
+  const displayGroups = sortMode === 'hot' && !hasQuery
+    ? [{ letter: '', items: sortByHeat(docHits) }]
+    : letterGroups
   const availableLetters = new Set(letterGroups.map(group => group.letter))
-  const showIndex = !hasQuery && letterGroups.length > 1
+  const showIndex = !hasQuery && sortMode === 'pinyin' && letterGroups.length > 1
+  const toggleSortMode = () => {
+    setSortMode(current => current === 'pinyin' ? 'hot' : 'pinyin')
+    setActiveLetter('')
+  }
   const isFiltered = hasQuery || filter !== 'all'
   const countText = isFiltered ? `显示 ${docHits.length} / 共 ${docs.length} 份` : `共 ${docs.length} 份`
 
@@ -1144,7 +1153,17 @@ export function PaperLibrary({ onActiveChange, query: queryProp, onQuery }: { on
       ? emptyState
       : <>
         <div className="paper-index-summary">
-          <span>{hasQuery ? `搜索命中 ${docHits.length} 份` : '按拼音 A–Z 排序'}</span>
+          {hasQuery
+            ? <span>{`搜索命中 ${docHits.length} 份`}</span>
+            : <button
+                type="button"
+                className={`paper-sort-toggle${sortMode === 'hot' ? ' is-hot' : ''}`}
+                aria-label={sortMode === 'hot' ? '当前按热度排序，点一下切回按拼音 A–Z 排序' : '当前按拼音 A–Z 排序，点一下切换为按热度排序'}
+                onClick={toggleSortMode}
+              >
+                <ArrowUpDown size={12} />
+                {sortMode === 'hot' ? '按热度排序' : '按拼音 A–Z 排序'}
+              </button>}
           <b>{countText}</b>
         </div>
 
@@ -1159,12 +1178,12 @@ export function PaperLibrary({ onActiveChange, query: queryProp, onQuery }: { on
                   {docHits.map(doc => <DocRow key={doc.id} doc={doc} onClick={() => go({ kind: 'doc', doc })} />)}
                 </div>
             : <div className="paper-alpha-groups">
-                {letterGroups.map((group, groupIndex) => <section className="paper-letter-group" id={`paper-group-${group.letter}`} key={group.letter}>
-                  <header className="paper-letter-head"><span>{group.letter}</span><small>{group.items.length} 份</small></header>
+                {displayGroups.map((group, groupIndex) => <section className={`paper-letter-group${group.letter ? '' : ' paper-heat-group'}`} id={group.letter ? `paper-group-${group.letter}` : undefined} key={group.letter || 'hot'}>
+                  {group.letter && <header className="paper-letter-head"><span>{group.letter}</span><small>{group.items.length} 份</small></header>}
                   {layout === 'tian'
                     ? <div className="paper-doc-tian-grid paper-alpha-grid" style={gridStyle}>
                         {group.items.map(doc => <DocCover key={doc.id} doc={doc} onClick={() => go({ kind: 'doc', doc })} />)}
-                        {groupIndex === letterGroups.length - 1 && <button type="button" className="paper-add-tile" onClick={() => setImportOpen(true)} aria-label="导入真题"><Plus size={42} strokeWidth={1.2} /></button>}
+                        {groupIndex === displayGroups.length - 1 && <button type="button" className="paper-add-tile" onClick={() => setImportOpen(true)} aria-label="导入真题"><Plus size={42} strokeWidth={1.2} /></button>}
                       </div>
                     : <div className="paper-doc-list">
                         {group.items.map(doc => <DocRow key={doc.id} doc={doc} onClick={() => go({ kind: 'doc', doc })} />)}

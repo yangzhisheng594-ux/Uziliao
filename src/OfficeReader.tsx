@@ -4,6 +4,162 @@ import { createViewer, fallbackPlugin, officePlugin } from '@open-file-viewer/co
 import '@open-file-viewer/core/style.css'
 import { OpeningOverlay } from './Loading'
 
+type XlsxModule = typeof import('xlsx')
+
+type SheetData = {
+  rows: string[][]
+  totalRows: number
+  totalCols: number
+  colWidths: number[]
+  merges: Map<string, { rowSpan: number; colSpan: number }>
+  skipped: Set<string>
+  truncated: boolean
+}
+
+const XLS_MAX_ROWS = 400
+const XLS_MAX_COLS = 80
+
+/** 以字符宽度粗算列宽：中文按 2 个字符算，避免两列挤成一条缝。 */
+function textWeight(value: string): number {
+  let weight = 0
+  for (const char of value) weight += char.charCodeAt(0) > 255 ? 2 : 1
+  return weight
+}
+
+/** 把一张工作表转成可横向滚动、列宽合理的二维表；过大时只取前 400 行 × 80 列。 */
+export function buildSheetData(XLSX: XlsxModule, workbook: import('xlsx').WorkBook, name: string): SheetData {
+  const sheet = workbook.Sheets[name]
+  if (!sheet || !sheet['!ref']) {
+    return { rows: [], totalRows: 0, totalCols: 0, colWidths: [], merges: new Map(), skipped: new Set(), truncated: false }
+  }
+  const range = XLSX.utils.decode_range(sheet['!ref'])
+  const totalRows = range.e.r - range.s.r + 1
+  const totalCols = range.e.c - range.s.c + 1
+  const rowLimit = Math.min(totalRows, XLS_MAX_ROWS)
+  const colLimit = Math.min(totalCols, XLS_MAX_COLS)
+  const raw = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
+    header: 1, raw: false, defval: '', blankrows: true,
+    range: { s: { r: range.s.r, c: range.s.c }, e: { r: range.s.r + rowLimit - 1, c: range.s.c + colLimit - 1 } },
+  })
+  const rows = raw.slice(0, rowLimit).map(row => Array.from({ length: colLimit }, (_, index) => {
+    const value = row?.[index]
+    return value == null ? '' : String(value)
+  }))
+  while (rows.length > 1 && rows[rows.length - 1].every(cell => !cell)) rows.pop()
+
+  const colWidths = Array.from({ length: colLimit }, (_, col) => {
+    let widest = 0
+    for (const row of rows) widest = Math.max(widest, textWeight(row[col] ?? ''))
+    return Math.max(72, Math.min(300, widest * 7 + 22))
+  })
+
+  const merges = new Map<string, { rowSpan: number; colSpan: number }>()
+  const skipped = new Set<string>()
+  for (const merge of sheet['!merges'] ?? []) {
+    const r1 = Math.max(0, merge.s.r - range.s.r)
+    const c1 = Math.max(0, merge.s.c - range.s.c)
+    if (r1 >= rows.length || c1 >= colLimit) continue
+    const r2 = Math.min(rows.length - 1, merge.e.r - range.s.r)
+    const c2 = Math.min(colLimit - 1, merge.e.c - range.s.c)
+    if (r2 <= r1 && c2 <= c1) continue
+    merges.set(`${r1}-${c1}`, { rowSpan: r2 - r1 + 1, colSpan: c2 - c1 + 1 })
+    for (let r = r1; r <= r2; r += 1) {
+      for (let c = c1; c <= c2; c += 1) {
+        if (r !== r1 || c !== c1) skipped.add(`${r}-${c}`)
+      }
+    }
+  }
+
+  return {
+    rows, totalRows, totalCols, colWidths, merges, skipped,
+    truncated: totalRows > rowLimit || totalCols > colLimit,
+  }
+}
+
+function ExcelReader({ file, extension, onExternal }: { file: Blob; extension: string; onExternal?: () => void }) {
+  const [phase, setPhase] = useState<'loading' | 'ready' | 'failed'>('loading')
+  const [message, setMessage] = useState('')
+  const [names, setNames] = useState<string[]>([])
+  const [active, setActive] = useState(0)
+  const [data, setData] = useState<SheetData | null>(null)
+  const workbookRef = useRef<{ XLSX: XlsxModule; workbook: import('xlsx').WorkBook } | null>(null)
+
+  useEffect(() => {
+    let alive = true
+    workbookRef.current = null
+    setPhase('loading')
+    setMessage('')
+    setNames([])
+    setActive(0)
+    setData(null)
+    void (async () => {
+      try {
+        const XLSX = await import('xlsx')
+        const buffer = await file.arrayBuffer()
+        if (!alive) return
+        const workbook = XLSX.read(buffer, { type: 'array', cellDates: true })
+        if (!workbook.SheetNames.length) throw new Error('这个表格里没有工作表')
+        workbookRef.current = { XLSX, workbook }
+        setNames(workbook.SheetNames)
+        setData(buildSheetData(XLSX, workbook, workbook.SheetNames[0]))
+        setActive(0)
+        setPhase('ready')
+      } catch (error) {
+        if (!alive) return
+        setPhase('failed')
+        setMessage(error instanceof Error ? error.message : String(error))
+      }
+    })()
+    return () => { alive = false }
+  }, [file])
+
+  const switchSheet = (index: number) => {
+    const cached = workbookRef.current
+    const name = names[index]
+    if (!cached || !name || index === active) return
+    setActive(index)
+    setData(buildSheetData(cached.XLSX, cached.workbook, name))
+  }
+
+  if (phase === 'loading') return <div className="office-reader xls-reader"><OpeningOverlay /></div>
+  if (phase === 'failed' || !data) {
+    return <div className="office-reader xls-reader">
+      <div className="format-external-card">
+        <FileText size={30} />
+        <b>{extension.toUpperCase()} 文件</b>
+        <p>{message || '这个表格暂时解析不了，用 WPS 打开更稳。'}</p>
+        {onExternal && <button type="button" className="button" onClick={onExternal}>用 WPS / 其他应用打开</button>}
+      </div>
+    </div>
+  }
+
+  return <div className="office-reader xls-reader">
+    {names.length > 1 && <div className="xls-tabs" role="tablist" aria-label="工作表">
+      {names.map((name, index) => <button type="button" key={name} role="tab" aria-selected={index === active} className={index === active ? 'is-active' : ''} onClick={() => switchSheet(index)}>{name}</button>)}
+    </div>}
+    <div className="xls-scroll">
+      <table className="xls-table" style={{ width: 44 + data.colWidths.reduce((sum, width) => sum + width, 0) }}>
+        <colgroup>
+          <col style={{ width: 44 }} />
+          {data.colWidths.map((width, col) => <col key={col} style={{ width }} />)}
+        </colgroup>
+        <tbody>
+          {data.rows.map((row, rowIndex) => <tr key={rowIndex} className={rowIndex === 0 ? 'is-first-row' : ''}>
+            <th className="xls-rownum" scope="row">{rowIndex + 1}</th>
+            {row.map((cell, col) => {
+              const key = `${rowIndex}-${col}`
+              if (data.skipped.has(key)) return null
+              const merge = data.merges.get(key)
+              return <td key={col} rowSpan={merge?.rowSpan} colSpan={merge?.colSpan} title={cell}>{cell}</td>
+            })}
+          </tr>)}
+        </tbody>
+      </table>
+    </div>
+    {data.truncated && <p className="xls-truncated">表格较大，仅显示前 {XLS_MAX_ROWS} 行、{XLS_MAX_COLS} 列（共 {data.totalRows} 行、{data.totalCols} 列），完整内容用 WPS 打开。</p>}
+  </div>
+}
+
 /**
  * Word / PPT / Excel 内置预览。
  *
@@ -65,11 +221,13 @@ async function renderPptWindowed(el: HTMLElement, file: Blob, onReady: () => voi
 }
 
 export function OfficeReader({ file, extension, onExternal }: { file: Blob; extension: string; onExternal?: () => void }) {
+  const isExcel = EXCEL_EXTENSIONS.has(extension)
   const host = useRef<HTMLDivElement>(null)
   const [phase, setPhase] = useState<'loading' | 'ready' | 'failed'>('loading')
   const [message, setMessage] = useState('')
 
   useEffect(() => {
+    if (isExcel) return
     const el = host.current
     if (!el) return
     el.replaceChildren()
@@ -178,7 +336,9 @@ export function OfficeReader({ file, extension, onExternal }: { file: Blob; exte
       try { viewer?.destroy() } catch { /* 已卸载，忽略 */ }
       el.replaceChildren()
     }
-  }, [file, extension])
+  }, [file, extension, isExcel])
+
+  if (isExcel) return <ExcelReader file={file} extension={extension} onExternal={onExternal} />
 
   return <div className="office-reader">
     {phase === 'loading' && <OpeningOverlay />}

@@ -104,7 +104,7 @@ export function ReaderZoom({ children, kind, resetKey }: { children: ReactNode; 
       // Word 走 core 的 fit:'width'：插件自己按容器宽算完纸面宽度了，
       // 外层再套一次 fit 只会越缩越小（390 的屏最后纸面只剩 317）。
       // 这里外层固定 100%，宽高交给插件和文档自然撑开，缩放只由用户百分比控制。
-      const isDocx = !!sheet.querySelector('.ofv-docx-document')
+      const isDocx = !!sheet.querySelector('.ofv-docx-document, .xls-reader')
       if (isDocx) {
         fitRef.current = 1
         sheet.style.width = `${width}px`
@@ -180,7 +180,7 @@ export function ReaderZoom({ children, kind, resetKey }: { children: ReactNode; 
     const contentHeight = baseHeight.current * scale
     const offsetX = Math.max(0, (width - contentWidth) / 2)
     // 表格通常只有几行，竖着居中会顶出一大片空白；表格靠上，文档/幻灯片保持居中
-    const topAlign = !!sheet.querySelector('.ofv-sheet')
+    const topAlign = !!sheet.querySelector('.ofv-sheet, .xls-reader')
     const offsetY = topAlign ? 0 : Math.max(0, (height - contentHeight) / 2)
     surfaceX.current = offsetX
     surfaceY.current = offsetY
@@ -296,9 +296,9 @@ export function ReaderZoom({ children, kind, resetKey }: { children: ReactNode; 
     const to = clamp(target)
     goalRef.current = to
     const point = { x: focalX ?? view.clientWidth / 2, y: focalY ?? view.clientHeight / 2 }
-    if (focalY == null && surface.current?.querySelector('.ofv-sheet')) {
+    if (focalY == null && surface.current?.querySelector('.ofv-sheet, .xls-reader')) {
       // 表格靠上显示，按钮缩放锚表格左上角，别让内容往屏幕中间飘
-      const table = surface.current.querySelector('.ofv-sheet') as HTMLElement
+      const table = surface.current.querySelector('.ofv-sheet, .xls-reader') as HTMLElement
       const tableRect = table.getBoundingClientRect()
       const viewRect = view.getBoundingClientRect()
       point.x = Math.min(view.clientWidth - 1, Math.max(0, tableRect.left - viewRect.left))

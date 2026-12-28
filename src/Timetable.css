@@ -155,22 +155,31 @@
 }
 .tt-back-float:active { transform: scale(.97); }
 
+/* 周视图横向轨道：原生滚动，松手停在哪就停在哪，不吸附回整周，可停在两周中间对比 */
+.tt-swipe-viewport { display: grid; grid-auto-flow: column; grid-auto-columns: 100%; align-items: stretch; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; scrollbar-width: none; scroll-snap-type: none; touch-action: pan-x pan-y; }
+.tt-swipe-viewport::-webkit-scrollbar { display: none; }
+.tt-swipe-viewport > .tt-week { width: 100%; min-width: 0; }
+
 .tt-week { position: relative; display: flex; flex-direction: column; border: 1px solid var(--wr-line); border-radius: 12px; background: var(--wr-surface); overflow: hidden; }
 .tt-days { display: grid; grid-template-columns: 42px repeat(7, minmax(0, 1fr)); align-items: stretch; padding: 4px 0 2px; background: var(--wr-page); }
 .tt-days-corner { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 1px; padding-bottom: 6px; font-size: calc(9px * var(--fs-s, 1)); line-height: 1.15; color: var(--wr-text-3); }
 .tt-days-corner b { font-size: calc(12px * var(--fs-s, 1)); font-weight: 600; color: var(--wr-text-2); font-variant-numeric: tabular-nums; }
-.tt-day-cell { position: relative; z-index: var(--z-3); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 5px 0 7px; }
+.tt-day-cell { position: relative; z-index: var(--z-3); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 5px 0 7px; border-radius: 10px; -webkit-tap-highlight-color: transparent; }
 .tt-day-cell b { font-size: calc(12px * var(--fs-s, 1)); font-weight: 500; color: var(--wr-text-2); }
 .tt-day-cell small { font-size: calc(10px * var(--fs-s, 1)); color: var(--wr-text-3); font-variant-numeric: tabular-nums; }
-.tt-day-cell.is-today { background: var(--wr-accent-weak); border-radius: 8px; }
+.tt-day-cell.is-today { background: var(--wr-accent-weak); border-radius: 10px; }
 .tt-day-cell.is-today b, .tt-day-cell.is-today small { color: var(--wr-accent); font-weight: 600; }
-.tt-day-cell.is-picked { background: var(--wr-accent-weak); border-radius: 8px; box-shadow: inset 0 0 0 1px var(--wr-accent); cursor: pointer; }
-/* 点周几表头：整列从表头到最底一块连续淡灰，不留圆角和缝 */
-.tt-day-cell.is-focus { background: transparent; border-radius: 0; }
-.tt-day-cell.is-today.is-focus { background: var(--wr-accent-weak); border-radius: 8px; }
-.tt-day-cell.is-picked.is-focus { background: var(--wr-accent-weak); border-radius: 8px; box-shadow: inset 0 0 0 1px var(--wr-accent); }
-.tt-day-cell[role="button"] { cursor: pointer; }
-.tt-day-cell[role="button"]:active { background: var(--wr-veil); }
+.tt-day-cell.is-picked { background: var(--wr-accent-weak); border-radius: 10px; box-shadow: inset 0 0 0 1px var(--wr-accent); cursor: pointer; }
+/* 点周几表头：整列淡灰由 .tt-focus-column 负责，表头自身保持圆角，不铺方形灰块 */
+.tt-day-cell.is-focus { background: transparent; }
+.tt-day-cell.is-today.is-focus { background: var(--wr-accent-weak); border-radius: 10px; }
+.tt-day-cell.is-picked.is-focus { background: var(--wr-accent-weak); border-radius: 10px; box-shadow: inset 0 0 0 1px var(--wr-accent); }
+.tt-day-cell[role="button"] { cursor: pointer; border-radius: 10px; -webkit-user-select: none; user-select: none; touch-action: manipulation; transition: background-color .18s ease, transform .18s cubic-bezier(.22, 1, .36, 1); }
+.tt-day-cell[role="button"]:active { background: var(--wr-accent-weak); transform: scale(.93); }
+@media (prefers-reduced-motion: reduce) {
+  .tt-day-cell[role="button"] { transition: background-color .18s ease; }
+  .tt-day-cell[role="button"]:active { transform: none; }
+}
 .tt-day-cell.is-picked b, .tt-day-cell.is-picked small { color: var(--wr-accent); font-weight: 600; }
 
 .tt-board { display: grid; grid-template-columns: 42px minmax(0, 1fr); border-top: 1px solid var(--wr-line); }
@@ -573,7 +582,7 @@
   .page-timetable .tt-import-note,
   .page-timetable .tt-term,
   .page-timetable .tt-form { flex: none; }
-  .page-timetable .tt-swipe-viewport { display: flex; flex-direction: column; }
+  .page-timetable .tt-swipe-viewport { display: grid; grid-auto-flow: column; grid-auto-columns: 100%; grid-template-rows: 100%; align-items: stretch; overflow-x: auto; overflow-y: hidden; }
   .page-timetable .tt-week {
     flex: none;
     min-height: 0;
@@ -581,11 +590,13 @@
     border: 0;
     border-radius: 0;
     box-shadow: none;
-  }
-  .page-timetable .tt-swipe-viewport > .tt-week:not(.tt-week-ghost) {
-    flex: 1 1 auto;
+    height: 100%;
     width: 100%;
-    height: auto;
+  }
+  .page-timetable .tt-swipe-viewport > .tt-week {
+    flex: none;
+    width: 100%;
+    height: 100%;
     min-height: 0;
   }
   .page-timetable .tt-days { flex: none; background: var(--wr-surface); }

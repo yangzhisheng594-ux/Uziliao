@@ -410,6 +410,23 @@
   background: var(--c-f3f6f2);
   color: var(--c-77867b);
 }
+.library-collection-import-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: calc(100% - 34px);
+  height: 38px;
+  margin: 0 17px 10px;
+  border: 1px solid color-mix(in srgb, var(--c-4a7d57) 32%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--c-4a7d57) 9%, var(--c-fff));
+  color: var(--c-4a7d57);
+  font: inherit;
+  font-size: calc(12px * var(--fs-s, 1));
+  font-weight: 600;
+}
+.library-collection-import-btn:active { transform: scale(.98); }
 .library-collection-picker-search {
   display: flex;
   align-items: center;

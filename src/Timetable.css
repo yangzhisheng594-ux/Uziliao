@@ -571,6 +571,7 @@
   /* 顶部收口：周标题是主语，工具按钮贴右，不再各占一行留一堆白 */
   .page-timetable .tt-head { align-items: center; gap: 6px; padding: 0 8px; }
   .page-timetable .tt-week-nav { gap: 0; }
+  .page-timetable .tt-week-number { display: none; }
   .page-timetable .tt-week-nav button { width: 28px; height: 28px; }
   .page-timetable .tt-week-nav .tt-week-title-btn { width: auto; height: auto; min-width: 0; padding: 0 6px; }
   .page-timetable .tt-week-title { flex: none; min-width: 0; }

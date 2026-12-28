@@ -2,6 +2,17 @@
 
 版本号规则：`主.次.修订`；Android `versionCode = 主×1000 + 次×100 + 修订`（0.1.0 → 100，0.1.1 → 101，0.1.2 → 102）。
 
+## 0.1.14 — 2026-12-28
+
+### 商用化收尾（邮箱验证 / 轻量资料共享 / 每日备份）
+
+- 邮箱验证码：`POST /api/auth/send-code`（purpose=`verify`/`reset`，6 位码 10 分钟有效、按邮箱/IP 限流，经 QQ 邮箱 SMTP SSL 发送），`POST /api/auth/verify-email` 标记 `users.email_verified`；`/api/auth/me` 返回 `emailVerified`。
+- 邮箱找回密码：`POST /api/auth/reset-password` 支持 `{email, code, newPassword}`，保留恢复码重置并继续换发新恢复码；前端「云同步」面板新增邮箱验证区与忘记密码邮箱验证码输入。
+- 轻量资料共享：`POST /api/uploads` 支持结构化文件（`fileName/mime/dataBase64/note`，单文件 ≤550KB）；`GET /api/uploads/public` 与 `GET /api/uploads/public/:id` 只返回审核通过资料；管理后台可下载待审核文件；设置页新增「资料共享（轻量上传）」面板，未登录可浏览公开资料，上传需登录，审核通过后才公开。
+- 每日备份：Worker 新增 `scheduled`（cron `30 19 * * *` 即北京时间每日 03:30）把 D1 导出 JSON 备份到 GitHub 私有仓库 `yangzhisheng594-ux/Uziliao-backup` 的 `backups/uziliao-YYYY-MM-DD.json`；`POST /api/admin/backup` 与后台按钮支持手动备份。
+- D1 迁移：`users` 新增 `email_verified` 列，新增 `email_codes` 表；隐私政策更新邮箱验证码、轻量上传与私有备份说明。
+- 版本号 0.1.14，Android versionCode 114。
+
 ## 0.1.13 — 2026-12-28
 
 ### 商用化剩余项

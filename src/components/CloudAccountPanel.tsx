@@ -2,13 +2,14 @@
  * 设置页「云同步（可选登录）」面板：
  * - 不登录也能用全部本地功能；只有用户主动登录邮箱账号时才启用云端同步；
  * - 登录后自动同步（启动/前台/联网/每5分钟），也可手动点「立即同步」；
+ * - 支持邮箱验证码验证邮箱、邮箱验证码或恢复码重置密码；
  * - 退出登录只清本机登录态，不影响本地数据；可注销云端账号。
  */
 import { useState } from 'react'
 import { runCloudSyncNow } from '../lib/cloud/cloudSyncRunner'
 import {
   cloudDeleteAccount, cloudLogin, cloudLogout, cloudLogoutAll, cloudRegister, cloudResetPassword,
-  formatAutoSyncHint, readCloudAccount, type CloudAccount,
+  cloudResetPasswordByCode, cloudSendEmailCode, cloudVerifyEmail, formatAutoSyncHint, readCloudAccount, type CloudAccount,
 } from '../lib/cloud/cloudAccount'
 import { formatSyncReport, syncErrorMessage } from '../lib/lanSync'
 import { askConfirm } from '../lib/uiConfirm'
@@ -21,6 +22,7 @@ export function CloudAccountPanel() {
   const [email, setEmail] = useState(() => readCloudAccount()?.email || '')
   const [password, setPassword] = useState('')
   const [nickname, setNickname] = useState('')
+  const [code, setCode] = useState('')
   const [recoveryInput, setRecoveryInput] = useState('')
   const [recoveryNotice, setRecoveryNotice] = useState('')
   const [busy, setBusy] = useState(false)
@@ -30,38 +32,84 @@ export function CloudAccountPanel() {
     setMode(next)
     setMsg('')
     setPassword('')
+    setCode('')
     setRecoveryInput('')
+  }
+
+  const sendCode = async (purpose: 'verify' | 'reset') => {
+    if (busy) return
+    const mail = (purpose === 'verify' ? account?.email || '' : email).trim().toLowerCase()
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) { setMsg('请输入正确的邮箱地址'); return }
+    setBusy(true)
+    setMsg('正在发送邮箱验证码…')
+    try {
+      const result = await cloudSendEmailCode(mail, purpose)
+      if (purpose === 'verify' && result.alreadyVerified) {
+        setAccount(prev => prev ? { ...prev, emailVerified: true } : prev)
+        setMsg('邮箱已经验证过了')
+      } else {
+        setMsg(`验证码已发送到 ${mail}，10 分钟内有效；没收到请看垃圾邮件`)
+      }
+    } catch (err) {
+      setMsg(`验证码发送未完成：${syncErrorMessage(err)}`)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const verifyAccountEmail = async () => {
+    if (busy || !account) return
+    if (!/^\d{6}$/.test(code.trim())) { setMsg('请输入 6 位邮箱验证码'); return }
+    setBusy(true)
+    setMsg('正在验证邮箱…')
+    try {
+      const next = await cloudVerifyEmail(account.email, code)
+      setAccount(next || { ...account, emailVerified: true })
+      setCode('')
+      setMsg('邮箱验证成功，之后忘记密码可以直接用邮箱验证码重置')
+    } catch (err) {
+      setMsg(`邮箱验证未完成：${syncErrorMessage(err)}`)
+    } finally {
+      setBusy(false)
+    }
   }
 
   const submit = async () => {
     if (busy) return
     const mail = email.trim().toLowerCase()
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) { setMsg('请输入正确的邮箱地址'); return }
-    if (mode === 'reset') {
-      if (recoveryInput.replace(/[^0-9a-fA-F]/g, '').length !== 16) { setMsg('请输入 16 位恢复码（XXXX-XXXX-XXXX-XXXX）'); return }
+    const useEmailCode = mode === 'reset' && /^\d{6}$/.test(code.trim())
+    if (mode === 'reset' && !useEmailCode && recoveryInput.replace(/[^0-9a-fA-F]/g, '').length !== 16) {
+      setMsg('请输入 6 位邮箱验证码，或填写 16 位恢复码')
+      return
     }
     if (password.length < 6) { setMsg(mode === 'reset' ? '新密码至少 6 位' : '密码至少 6 位'); return }
     setBusy(true)
     setMsg(mode === 'login' ? '正在登录…' : mode === 'register' ? '正在注册并登录…' : '正在重置密码…')
     try {
       if (mode === 'reset') {
-        const nextCode = await cloudResetPassword(mail, recoveryInput, password)
+        const nextCode = useEmailCode
+          ? await cloudResetPasswordByCode(mail, code, password)
+          : await cloudResetPassword(mail, recoveryInput, password)
         setRecoveryNotice(nextCode)
         setPassword('')
+        setCode('')
         setRecoveryInput('')
         setMode('login')
-        setMsg('密码已重置，请保存新的恢复码（旧恢复码已失效），再用新密码登录')
+        setMsg('密码已重置，请保存新的恢复码（旧恢复码与旧密码已失效），再用新密码登录')
       } else if (mode === 'login') {
         const next = await cloudLogin(mail, password)
         setAccount(next)
         setPassword('')
+        setCode('')
         setMsg('登录成功，已开启自动同步；也可以随时点「立即同步」')
       } else {
         const { account: next, recoveryCode } = await cloudRegister(mail, password, nickname)
         setAccount(next)
         setPassword('')
+        setCode('')
         setRecoveryNotice(recoveryCode)
-        setMsg('注册成功，已自动登录并开启自动同步；请立即保存下面的恢复码')
+        setMsg('注册成功，已自动登录并开启自动同步；请立即保存下面的恢复码，并建议顺手验证邮箱')
       }
     } catch (err) {
       const action = mode === 'login' ? '登录' : mode === 'register' ? '注册' : '重置密码'
@@ -93,6 +141,7 @@ export function CloudAccountPanel() {
       await cloudLogout()
       setAccount(null)
       setPassword('')
+      setCode('')
       setMsg('已退出云账号，本机数据保留；不登录也能继续用全部本地功能')
     } finally {
       setBusy(false)
@@ -108,6 +157,7 @@ export function CloudAccountPanel() {
       await cloudLogoutAll()
       setAccount(null)
       setPassword('')
+      setCode('')
       setMsg('已退出所有设备，本机数据保留')
     } finally {
       setBusy(false)
@@ -123,6 +173,7 @@ export function CloudAccountPanel() {
       await cloudDeleteAccount()
       setAccount(null)
       setPassword('')
+      setCode('')
       setRecoveryNotice('')
       setMsg('云账号已注销，云端数据已删除；本机数据保留')
     } catch (err) {
@@ -136,11 +187,12 @@ export function CloudAccountPanel() {
     <span className="settings-row-text">
       <b>恢复码（只显示这一次，请立即保存）</b>
       <span className="settings-note" style={{ userSelect: 'text', fontFamily: 'monospace', fontSize: 16 }}>{recoveryNotice}</span>
-      <span className="settings-note">忘记密码时用它重置；没有邮箱验证码，丢了恢复码只能重新注册。</span>
+      <span className="settings-note">忘记密码时可以用恢复码，也可以验证邮箱后用邮箱验证码重置。</span>
     </span>
   </div> : null
 
   if (account) {
+    const verified = account.emailVerified === true
     return <div className="settings-group">
       <p className="settings-title">云同步（可选登录）</p>
       {recoveryBanner}
@@ -149,8 +201,27 @@ export function CloudAccountPanel() {
           <b>{account.email}</b>
           <span className="settings-note">{account.nickname ? `${account.nickname} · ` : ''}已登录云账号；换手机或重装后用同一邮箱登录即可同步</span>
         </span>
-        <span className="settings-tag">已登录</span>
+        <span className="settings-tag">{verified ? '已登录 · 邮箱已验证' : '已登录 · 邮箱未验证'}</span>
       </div>
+      {!verified && <div className="settings-row settings-row-stack">
+        <span className="settings-row-text">
+          <b>验证邮箱（可选）</b>
+          <span className="settings-note">验证后忘记密码可直接用邮箱验证码重置，邮箱会收到 6 位验证码。</span>
+        </span>
+        <input
+          className="settings-input"
+          value={code}
+          onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+          placeholder="6 位邮箱验证码"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          aria-label="邮箱验证码"
+        />
+        <div className="settings-chips">
+          <button type="button" className="settings-chip" disabled={busy} onClick={() => void sendCode('verify')}>发送验证码</button>
+          <button type="button" className="settings-chip active" disabled={busy || code.trim().length !== 6} onClick={() => void verifyAccountEmail()}>验证邮箱</button>
+        </div>
+      </div>}
       <div className="settings-row settings-row-stack">
         <div className="settings-chips">
           <button type="button" className="settings-chip active" disabled={busy} onClick={() => void doSync()}>立即同步</button>
@@ -169,8 +240,8 @@ export function CloudAccountPanel() {
     {recoveryBanner}
     <div className="settings-row settings-row-stack">
       <span className="settings-row-text">
-        <b>{mode === 'login' ? '邮箱登录' : mode === 'register' ? '邮箱注册' : '忘记密码（用恢复码重置）'}</b>
-        <span className="settings-note">不登录也能用全部本地功能；只有想跨手机同步或换机恢复时才需要登录，邮箱 + 密码，不收验证码。</span>
+        <b>{mode === 'login' ? '邮箱登录' : mode === 'register' ? '邮箱注册' : '忘记密码（邮箱验证码或恢复码重置）'}</b>
+        <span className="settings-note">不登录也能用全部本地功能；只有想跨手机同步或换机恢复时才需要登录，邮箱 + 密码即可，验证邮箱是可选的。</span>
       </span>
       <div className="settings-chips" role="group" aria-label="云账号操作">
         <button type="button" className={`settings-chip${mode === 'login' ? ' active' : ''}`} disabled={busy} onClick={() => switchMode('login')}>登录</button>
@@ -188,16 +259,30 @@ export function CloudAccountPanel() {
         spellCheck={false}
         aria-label="邮箱"
       />
-      {mode === 'reset' && <input
-        className="settings-input"
-        value={recoveryInput}
-        onChange={e => setRecoveryInput(e.target.value)}
-        placeholder="16 位恢复码，如 ABCD-1234-EF56-7890"
-        autoCapitalize="characters"
-        autoCorrect="off"
-        spellCheck={false}
-        aria-label="恢复码"
-      />}
+      {mode === 'reset' && <>
+        <input
+          className="settings-input"
+          value={code}
+          onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+          placeholder="6 位邮箱验证码（和恢复码二选一）"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          aria-label="邮箱验证码"
+        />
+        <div className="settings-chips">
+          <button type="button" className="settings-chip" disabled={busy || !email.trim()} onClick={() => void sendCode('reset')}>发送邮箱验证码</button>
+        </div>
+        <input
+          className="settings-input"
+          value={recoveryInput}
+          onChange={e => setRecoveryInput(e.target.value)}
+          placeholder="或填 16 位恢复码，如 ABCD-1234-EF56-7890"
+          autoCapitalize="characters"
+          autoCorrect="off"
+          spellCheck={false}
+          aria-label="恢复码"
+        />
+      </>}
       <input
         className="settings-input"
         value={password}

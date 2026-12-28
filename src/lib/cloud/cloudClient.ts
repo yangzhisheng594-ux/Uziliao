@@ -37,7 +37,30 @@ export function readCloudToken(): string { return readJson<string>(CLOUD_TOKEN_K
 export function writeCloudToken(token: string): void { writeJson(CLOUD_TOKEN_KEY, token) }
 export function clearCloudToken(): void { removeKey(CLOUD_TOKEN_KEY) }
 
-export type CloudUser = { id: string; username: string; email?: string; nickname: string }
+export type CloudUser = { id: string; username: string; email?: string; nickname: string; emailVerified?: boolean }
+
+export type CloudUpload = {
+  id: string
+  kind: string
+  title: string
+  status: 'pending' | 'approved' | 'rejected'
+  createdAt: number
+  reviewedAt?: number | null
+  reviewerNote?: string | null
+  fileName?: string
+  mime?: string
+  size?: number
+  note?: string
+}
+
+export type CloudUploadFile = {
+  id: string
+  title: string
+  fileName: string
+  mime: string
+  size: number
+  dataBase64: string
+}
 
 export type CloudPost = {
   id: string
@@ -82,7 +105,7 @@ export class CloudApiError extends Error {
   }
 }
 
-export type CloudClientOptions = { fetchFn?: typeof fetch }
+export type CloudClientOptions = { fetchFn?: typeof fetch; baseUrl?: string }
 
 export class CloudClient {
   private readonly options: CloudClientOptions
@@ -92,7 +115,7 @@ export class CloudClient {
   private get fetchFn(): typeof fetch { return this.options.fetchFn || globalThis.fetch.bind(globalThis) }
 
   private base(): string {
-    const base = readCloudSettings().baseUrl
+    const base = this.options.baseUrl || readCloudSettings().baseUrl
     if (!base) throw new CloudApiError(0, 'not_configured', '还没配置云端服务器地址：到「设置 → 云同步（可选登录）」登录云账号，或填入服务器地址')
     return base
   }
@@ -149,8 +172,17 @@ export class CloudClient {
   async resetPassword(email: string, recoveryCode: string, newPassword: string) {
     return this.request<{ ok: boolean; recoveryCode: string }>('POST', '/api/auth/reset-password', { body: { email, recoveryCode, newPassword }, auth: false })
   }
-  async logout() {
-    try { await this.request('POST', '/api/auth/logout') } finally { clearCloudToken() }
+  async resetPasswordByCode(email: string, code: string, newPassword: string) {
+    return this.request<{ ok: boolean; recoveryCode: string }>('POST', '/api/auth/reset-password', { body: { email, code, newPassword }, auth: false })
+  }
+  sendEmailCode(email: string, purpose: 'verify' | 'reset') {
+    return this.request<{ ok: boolean; alreadyVerified?: boolean }>('POST', '/api/auth/send-code', { body: { email, purpose } })
+  }
+  verifyEmail(email: string, code: string) {
+    return this.request<{ ok: boolean; emailVerified: boolean }>('POST', '/api/auth/verify-email', { body: { email, code } })
+  }
+  logout() {
+    try { return this.request('POST', '/api/auth/logout') } finally { clearCloudToken() }
   }
   async logoutAll() {
     try { await this.request('POST', '/api/auth/logout-all', { body: {} }) } finally { clearCloudToken() }
@@ -159,6 +191,13 @@ export class CloudClient {
     return this.request<{ ok: boolean }>('DELETE', '/api/account')
   }
   me() { return this.request<{ user: CloudUser }>('GET', '/api/auth/me') }
+
+  createUpload(input: { title: string; kind?: string; fileName?: string; mime?: string; dataBase64?: string; note?: string }) {
+    return this.request<{ upload: CloudUpload }>('POST', '/api/uploads', { body: input, timeoutMs: 60_000 })
+  }
+  listMyUploads() { return this.request<{ uploads: CloudUpload[] }>('GET', '/api/uploads/mine') }
+  listPublicUploads() { return this.request<{ uploads: CloudUpload[] }>('GET', '/api/uploads/public') }
+  downloadPublicUpload(id: string) { return this.request<{ upload: CloudUploadFile }>('GET', `/api/uploads/public/${encodeURIComponent(id)}`, { auth: false, timeoutMs: 60_000 }) }
 
   syncPush(items: { coll: string; id: string; data: unknown; updatedAt: number; deleted?: boolean }[]) {
     return this.request<{ accepted: number; skipped: number; rejected?: number; serverTime: number; acceptedIds?: string[]; rejectedIds?: string[] }>('POST', '/api/sync/push', { body: { items }, timeoutMs: 60_000 })

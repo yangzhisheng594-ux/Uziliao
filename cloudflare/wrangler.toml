@@ -7,3 +7,9 @@ workers_dev = true
 binding = "DB"
 database_name = "uziliao-db"
 database_id = "e5c962ed-f2ef-4352-9393-7eba6fb9ca61"
+
+[vars]
+BACKUP_GITHUB_REPO = "yangzhisheng594-ux/Uziliao-backup"
+
+[triggers]
+crons = ["30 19 * * *"]

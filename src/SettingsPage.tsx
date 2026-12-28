@@ -14,6 +14,7 @@ import { nativeBuildInfo } from './lib/buildInfo'
 import { UpdatePanel } from './UpdatePanel'
 import { DeviceSyncPanel } from './components/DeviceSyncPanel'
 import { CloudAccountPanel } from './components/CloudAccountPanel'
+import { CloudMaterialPanel } from './components/CloudMaterialPanel'
 import GeekCustomizePage from './GeekCustomizePage'
 import { PrivacyBody, GuideBody } from './PrivacyPage'
 import { DiagnosticsFold } from './DiagnosticsFold'
@@ -283,6 +284,8 @@ export function SettingsPage({
     </div>
 
     <CloudAccountPanel />
+
+    <CloudMaterialPanel />
 
     <DeviceSyncPanel />
 

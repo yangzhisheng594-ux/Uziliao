@@ -15,6 +15,7 @@ export type CloudAccount = {
   userId: string
   email: string
   nickname: string
+  emailVerified?: boolean
 }
 
 export function readCloudAccount(): CloudAccount | null {
@@ -23,7 +24,20 @@ export function readCloudAccount(): CloudAccount | null {
   const email = typeof raw.email === 'string' ? raw.email.trim() : ''
   const userId = typeof raw.userId === 'string' ? raw.userId : ''
   if (!email || !userId) return null
-  return { userId, email, nickname: typeof raw.nickname === 'string' ? raw.nickname : '' }
+  return { userId, email, nickname: typeof raw.nickname === 'string' ? raw.nickname : '', emailVerified: raw.emailVerified === true }
+}
+
+function notifyAccountChanged(): void {
+  try { if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('zlk-cloud-auth-changed')) } catch { /* 非浏览器忽略 */ }
+}
+
+export function updateCloudAccountVerified(verified: boolean): CloudAccount | null {
+  const cur = readCloudAccount()
+  if (!cur) return null
+  const next: CloudAccount = { ...cur, emailVerified: verified }
+  writeJson(CLOUD_ACCOUNT_KEY, next)
+  notifyAccountChanged()
+  return next
 }
 
 export function isCloudAccountMode(): boolean {
@@ -40,13 +54,15 @@ function useCloudBase(): void {
   if (cur.baseUrl !== CLOUD_API_BASE || !cur.autoSync) writeCloudSettings({ ...cur, baseUrl: CLOUD_API_BASE, autoSync: true })
 }
 
-function rememberAccount(user: { id: string; email?: string; username: string; nickname?: string }, fallbackEmail: string): CloudAccount {
+function rememberAccount(user: { id: string; email?: string; username: string; nickname?: string; emailVerified?: boolean }, fallbackEmail: string): CloudAccount {
   const account: CloudAccount = {
     userId: user.id,
     email: (user.email || user.username || fallbackEmail).trim().toLowerCase(),
     nickname: user.nickname || '',
+    emailVerified: user.emailVerified === true,
   }
   writeJson(CLOUD_ACCOUNT_KEY, account)
+  notifyAccountChanged()
   return account
 }
 
@@ -62,15 +78,34 @@ export async function cloudLogin(email: string, password: string): Promise<Cloud
   return rememberAccount(data.user, email)
 }
 
+export async function cloudSendEmailCode(email: string, purpose: 'verify' | 'reset'): Promise<{ alreadyVerified?: boolean }> {
+  useCloudBase()
+  const data = await cloudClient.sendEmailCode(email.trim().toLowerCase(), purpose)
+  return { alreadyVerified: data.alreadyVerified }
+}
+
+export async function cloudVerifyEmail(email: string, code: string): Promise<CloudAccount | null> {
+  useCloudBase()
+  await cloudClient.verifyEmail(email.trim().toLowerCase(), code.trim())
+  return updateCloudAccountVerified(true)
+}
+
 export async function cloudResetPassword(email: string, recoveryCode: string, newPassword: string): Promise<string> {
   useCloudBase()
   const data = await cloudClient.resetPassword(email.trim().toLowerCase(), recoveryCode, newPassword)
   return data.recoveryCode || ''
 }
 
+export async function cloudResetPasswordByCode(email: string, code: string, newPassword: string): Promise<string> {
+  useCloudBase()
+  const data = await cloudClient.resetPasswordByCode(email.trim().toLowerCase(), code.trim(), newPassword)
+  return data.recoveryCode || ''
+}
+
 export async function cloudLogout(): Promise<void> {
   try { await cloudClient.logout() } catch { /* 网络失败也清本地登录态 */ }
   clearCloudAccount()
+  notifyAccountChanged()
   const cur = readCloudSettings()
   if (cur.baseUrl === CLOUD_API_BASE) writeCloudSettings({ ...cur, baseUrl: '', autoSync: false })
 }
@@ -78,6 +113,7 @@ export async function cloudLogout(): Promise<void> {
 export async function cloudLogoutAll(): Promise<void> {
   try { await cloudClient.logoutAll() } catch { /* 网络失败也清本地登录态 */ }
   clearCloudAccount()
+  notifyAccountChanged()
   const cur = readCloudSettings()
   if (cur.baseUrl === CLOUD_API_BASE) writeCloudSettings({ ...cur, baseUrl: '', autoSync: false })
 }
@@ -85,6 +121,7 @@ export async function cloudLogoutAll(): Promise<void> {
 export async function cloudDeleteAccount(): Promise<void> {
   await cloudClient.deleteAccount()
   clearCloudAccount()
+  notifyAccountChanged()
   const cur = readCloudSettings()
   if (cur.baseUrl === CLOUD_API_BASE) writeCloudSettings({ ...cur, baseUrl: '', autoSync: false })
 }

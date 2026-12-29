@@ -6,6 +6,8 @@
 
 :root {
   --wr-accent: var(--c-2e7be9);      /* 微信读书蓝，全局唯一强调色 */
+  --wr-accent-press: var(--c-167bd8); /* 按压态保持蓝，别回落到竹青 */
+  --wr-accent-weak: var(--c-eaf4fe);  /* 浅蓝底，别回落到浅绿 */
   --wr-text: var(--c-26292f);        /* 主文字 */
   --wr-text-2: var(--c-74787d);      /* 次要文字 */
   --wr-text-3: var(--c-9aa0a6);      /* 三级文字 */

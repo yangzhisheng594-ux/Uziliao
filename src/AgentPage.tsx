@@ -13,6 +13,7 @@ import { applyMikaAppearance, averageColor, accentById } from './lib/agent/mikaA
 import { loadMikaSettings, saveMikaSettings, type MikaSettings } from './lib/agent/mikaSettings'
 import { getNativePhoneBridge } from './lib/agent/phoneControl'
 import { normalizeAgentPersona } from './lib/agent/persona'
+import { runBackMotion } from './lib/motion'
 import './nextPages.css'
 import './Settings.css'
 import { AgentCtx } from './agentSettings/shared'
@@ -165,16 +166,15 @@ export function AgentPage({ onNavigate }: { onNavigate: (page: string) => void }
     const back = (event: Event) => {
       if (!section) return
       event.preventDefault()
-      if (section === 'capsuleEntries') { setSection('capsule'); return }
-      setSection(null)
-      refreshHub()
+      if (section === 'capsuleEntries') { runBackMotion(() => setSection('capsule')); return }
+      runBackMotion(() => { setSection(null); refreshHub() })
     }
     window.addEventListener('library-back', back)
     return () => window.removeEventListener('library-back', back)
   }, [section, refreshHub])
 
-  const goBack = () => { setSection(null); refreshHub() }
-  const backFromCapsuleEntries = () => setSection('capsule')
+  const goBack = () => runBackMotion(() => { setSection(null); refreshHub() })
+  const backFromCapsuleEntries = () => runBackMotion(() => setSection('capsule'))
   const open = (target: AgentSection) => { setQuery(''); setSection(target) }
 
   const q = query.trim().toLowerCase()

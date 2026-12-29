@@ -23,6 +23,8 @@ import './Audit11.css'
 // 主题层：必须在所有历史样式之后，用旧 token 重映射覆盖全 App
 import './themes.css'
 import './UData.css'
+// 交互动效层：点击反馈 + 返回转场，必须在所有样式之后
+import './AppMotion.css'
 import { applyStoredTheme } from './lib/theme'
 import { applyStoredGeekAppearance } from './lib/geek/customization'
 import { clearWebCache, nativeBuildInfo } from './lib/buildInfo'

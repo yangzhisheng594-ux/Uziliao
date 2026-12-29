@@ -83,6 +83,7 @@ import {
   type NavState,
 } from './lib/navigation'
 import { ScrollMemory } from './lib/scrollMemory'
+import { runBackMotion, startBackTransition } from './lib/motion'
 
 type Page = 'home' | 'shelf' | 'documents' | 'courses' | 'notes' | 'settings' | 'import' | 'trash' | 'record' | 'quiz' | 'review' | 'timetable' | 'privacy' | 'search' | 'calendar' | 'fitness' | 'pickup' | 'campus' | 'tools' | 'life' | 'map' | 'agent' | 'radar' | 'cloud' | 'widgets'
 type ImportedDocLite = { id: string; name: string; size: number }
@@ -177,24 +178,38 @@ function App() {
   // 导航栈与当前页放在 ref：Tauri/安卓返回回调、异步导入回调里也能同步读到最新值。
   const navRef = useRef<NavState<Page>>(initNav<Page>('timetable'))
   const currentPage = useRef<Page>('timetable')
-  const commitNav = (next: NavState<Page>) => {
+  // 返回时：优先用 View Transition 做旧页退出 + 新页滑入；不支持时退回 CSS 的 anim-back
+  const pageDirRef = useRef<'forward' | 'back'>('forward')
+  const skipPageAnimRef = useRef(false)
+  const commitNav = (next: NavState<Page>, motion: 'forward' | 'back' | 'root' = 'forward') => {
+    const changed = next.page !== navRef.current.page
     navRef.current = next
     currentPage.current = next.page
+    if (changed && motion === 'back') {
+      pageDirRef.current = 'back'
+      // 先占位：转场成功时新页不再叠加 CSS 入场动画；启动失败再恢复
+      skipPageAnimRef.current = true
+      if (startBackTransition(() => updatePage(next.page))) return
+      skipPageAnimRef.current = false
+      updatePage(next.page)
+      return
+    }
+    pageDirRef.current = 'forward'
     updatePage(next.page)
   }
   // 普通前进（首页卡片/列表/onNavigate）：当前页压栈，系统返回可回到上一层。
-  const setPage = (next: Page) => commitNav(pushPage(navRef.current, next))
+  const setPage = (next: Page) => commitNav(pushPage(navRef.current, next), 'forward')
   // 一级 tab / 侧栏切换：清空中间栈，避免来回切 tab 把系统返回键堆成长历史。
-  const switchRootPage = (root: Page) => commitNav(switchRoot(navRef.current, root))
+  const switchRootPage = (root: Page) => commitNav(switchRoot(navRef.current, root), 'root')
   // 页内“返回”按钮：有栈 pop，无栈回退到 fallback；不能用 setPage 压栈，否则刚关闭的子页会被返回键重新弹出。
-  const goBackOrPage = (fallback: Page) => commitNav(navGoBackOr(navRef.current, fallback))
+  const goBackOrPage = (fallback: Page) => commitNav(navGoBackOr(navRef.current, fallback), 'back')
   // 外部入口（悬浮球/小组件/通知/冷启动跳转）：按新任务处理，不带入旧栈。
-  const resetNavTo = (target: Page) => commitNav(resetTo(target))
+  const resetNavTo = (target: Page) => commitNav(resetTo(target), 'root')
   // 录音中把整屏转写收成悬浮小条：退回进录音页之前的那个页面。
   const minimizeRecord = () => {
     if (currentPage.current !== 'record') return
     const outcome = navGoBack(navRef.current, 'timetable')
-    if (outcome.handled) commitNav(outcome.state)
+    if (outcome.handled) commitNav(outcome.state, 'back')
   }
   // 按页面记忆滚动位置：返回长页面时回到原位置；没访问过的新页面仍从顶部开始。
   const scrollMemoryRef = useRef(new ScrollMemory<Page>())
@@ -314,10 +329,19 @@ function App() {
   const [selectRequest, setSelectRequest] = useState<{ id: string; page: Page } | null>(null)
   // 换页就丢掉还没消费的多选请求，避免书架的多选在资料库页面被误触发。
   useEffect(() => { setSelectRequest(null) }, [page])
-  // 侧栏/底栏换页动效：同一组内滑动，跨组淡入淡出
+  // 侧栏/底栏换页动效：同一组内滑动，跨组淡入淡出；返回单独走左侧滑入
   const prevGroup = useRef(navGroup(page))
   const pageAnim = useMemo(() => {
     const group = navGroup(page)
+    if (skipPageAnimRef.current) {
+      skipPageAnimRef.current = false
+      prevGroup.current = group
+      return ''
+    }
+    if (pageDirRef.current === 'back') {
+      prevGroup.current = group
+      return 'anim-back'
+    }
     const kind = prevGroup.current === group ? 'anim-slide' : 'anim-fade'
     prevGroup.current = group
     return kind
@@ -446,9 +470,9 @@ function App() {
       if (showUpdate) { writeText('ziliaoku-last-version', __APP_VERSION__); setShowUpdate(false); return true }
       if (importMenu) { setImportMenu(false); return true }
       if (modal) { setModal(null); return true }
-      if (selectedDocument) { setSelectedDocument(null); void reload(); return true }
+      if (selectedDocument) { runBackMotion(() => { setSelectedDocument(null); setReaderLocator(null); void reload() }); return true }
       const outcome = navGoBack(navRef.current, 'timetable')
-      if (outcome.handled) { commitNav(outcome.state); return true }
+      if (outcome.handled) { commitNav(outcome.state, 'back'); return true }
       return false
     }
     ;(window as unknown as { libraryBack: () => boolean }).libraryBack = back
@@ -1152,7 +1176,7 @@ function App() {
   useEffect(() => () => { if (readerUrl) URL.revokeObjectURL(readerUrl) }, [readerUrl])
 
   if (selectedDocument) {
-    return <Reader document={selectedDocument} shelves={shelves} notes={notes} url={readerUrl} initialLocator={readerLocator} onClose={() => { setSelectedDocument(null); setReaderLocator(null); void reload() }} onProgress={progress => void updateReadingProgress(progress)} onTrash={() => void moveToTrash(selectedDocument)} onToggleShelf={shelfId => void toggleDocumentShelf(shelfId)} onNewNote={anchor => {
+    return <Reader document={selectedDocument} shelves={shelves} notes={notes} url={readerUrl} initialLocator={readerLocator} onClose={() => { runBackMotion(() => { setSelectedDocument(null); setReaderLocator(null); void reload() }) }} onProgress={progress => void updateReadingProgress(progress)} onTrash={() => void moveToTrash(selectedDocument)} onToggleShelf={shelfId => void toggleDocumentShelf(shelfId)} onNewNote={anchor => {
       setSelectedNote({ id: '', title: `关于${selectedDocument.name}`, content: '', updatedAt: Date.now(), documentId: selectedDocument.id, anchor })
       setDraftNoteTitle(`关于${selectedDocument.name}`)
       setDraftNoteContent('')

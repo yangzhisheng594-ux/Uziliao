@@ -12,6 +12,7 @@ import { MyCommentsPage } from './MyCommentsPage'
 import { ProfileEditPage } from './ProfileEditPage'
 import { displayName, loadProfile, saveProfile, type UserProfile } from './lib/userProfile'
 import { loadGeekConfig } from './lib/geek/customization'
+import { runBackMotion } from './lib/motion'
 // 从「设置」跳去隐私政策/最近删除再返回时要落回设置页，而不是「我的」主页（页面重挂载后靠它恢复）
 let restoreSettingsOnMount = false
 export function ProfilePage({ documents, noteCount, shelfCount, trashCount, onNavigate, onOpen, onDataRestored }: { documents: DocumentRecord[]; noteCount:number; shelfCount:number; trashCount:number; onNavigate:(page:'notes'|'shelf'|'trash'|'review'|'privacy'|'pickup'|'campus'|'tools'|'life'|'map'|'agent'|'radar'|'cloud'|'widgets')=>void; onOpen:(doc:DocumentRecord)=>void; onDataRestored?:()=>void|Promise<void> }) {
@@ -50,13 +51,13 @@ export function ProfilePage({ documents, noteCount, shelfCount, trashCount, onNa
   const reading = documents.filter(d=>d.lastReadAt && d.progress<100)
   const finished = documents.filter(d=>d.progress>=100)
   const history = documents.filter(d=>d.lastReadAt).sort((a,b)=>(b.lastReadAt||0)-(a.lastReadAt||0))
-  if(showMessages) return <MessageCenter onBack={()=>setShowMessages(false)} />
-  if(showMedals) return <MedalPage onBack={()=>setShowMedals(false)} />
-  if(showMyComments) return <MyCommentsPage onBack={()=>{ setShowMyComments(false); setCommentCount(myCommentEntries().length) }} />
-  if(showSettings) return <SettingsPage onBack={()=>setShowSettings(false)} onNavigate={next=>{ restoreSettingsOnMount = next === 'privacy' || next === 'trash'; onNavigate(next) }} trashCount={trashCount} onDataRestored={onDataRestored} />
-  if(showProfileEdit) return <ProfileEditPage profile={profile} onChange={next=>{ setProfile(next); saveProfile(next) }} onBack={()=>setShowProfileEdit(false)} />
+  if(showMessages) return <MessageCenter onBack={()=>runBackMotion(()=>setShowMessages(false))} />
+  if(showMedals) return <MedalPage onBack={()=>runBackMotion(()=>setShowMedals(false))} />
+  if(showMyComments) return <MyCommentsPage onBack={()=>runBackMotion(()=>{ setShowMyComments(false); setCommentCount(myCommentEntries().length) })} />
+  if(showSettings) return <SettingsPage onBack={()=>runBackMotion(()=>setShowSettings(false))} onNavigate={next=>{ restoreSettingsOnMount = next === 'privacy' || next === 'trash'; onNavigate(next) }} trashCount={trashCount} onDataRestored={onDataRestored} />
+  if(showProfileEdit) return <ProfileEditPage profile={profile} onChange={next=>{ setProfile(next); saveProfile(next) }} onBack={()=>runBackMotion(()=>setShowProfileEdit(false))} />
   const filterDocs = filter === 'reading' ? reading : filter === 'finished' ? finished : history
-  if(filter) return <section><button type="button" className="back-link" onClick={()=>setFilter(null)}><ChevronLeft />返回</button><h2>{{reading:'在读',finished:'读完',history:'浏览记录',time:'阅读时长'}[filter]}</h2>{filter==='time' ? (readDocs.length ? <div className="reading-time-list">{readDocs.map(d => {
+  if(filter) return <section><button type="button" className="back-link" onClick={()=>runBackMotion(()=>setFilter(null))}><ChevronLeft />返回</button><h2>{{reading:'在读',finished:'读完',history:'浏览记录',time:'阅读时长'}[filter]}</h2>{filter==='time' ? (readDocs.length ? <div className="reading-time-list">{readDocs.map(d => {
     const sec = Math.max(0, Math.round(byDoc[d.id] || 0))
     const mins = Math.floor(sec / 60)
     const label = mins >= 1 ? `${mins} 分钟` : sec > 0 ? `${sec} 秒` : '还没计时'

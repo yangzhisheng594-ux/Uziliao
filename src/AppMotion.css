@@ -1,0 +1,108 @@
+/*
+ * 交互动效层（最后加载）：
+ * 1. 点击反馈：按下快速收紧、松手轻回弹，参照微信读书的克制触感；
+ * 2. 返回动效：旧页向右退场、上一页从左侧轻推入，顶栏/底栏保持不动。
+ * 只加动效，不改配色、字号、布局与任何业务样式。
+ */
+
+/* ---------- 1. 点击反馈 ---------- */
+button:not(:disabled),
+a[href] {
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    scale .24s cubic-bezier(.22, 1, .36, 1),
+    background-color .16s ease,
+    border-color .16s ease,
+    color .16s ease,
+    opacity .16s ease,
+    transform .2s cubic-bezier(.22, 1, .36, 1);
+}
+
+button:not(:disabled):active,
+a[href]:active {
+  scale: .96;
+  transform: none;
+  transition-duration: .08s, .08s, .08s, .08s, .08s, .08s;
+}
+
+/* 图标类、底栏、课表格：更紧凑的按钮压得更深一点，手指有明确落点 */
+.icon-button:not(:disabled):active,
+.mobile-tabbar button:active,
+.settings-back:not(:disabled):active,
+.geek-back:not(:disabled):active,
+.addp-back:not(:disabled):active,
+.back-link:not(:disabled):active,
+.tt-week-nav button:active,
+.tt-head-tools button:active {
+  scale: .9;
+}
+
+.nav-item:active {
+  scale: .97;
+}
+
+/* 课表格保留更强的按压感，避免被通用 .96 盖掉 */
+.tt-day-cell[role="button"]:active {
+  transform: none;
+  scale: .93;
+}
+
+/* ---------- 2. 返回动效（View Transitions） ---------- */
+.main-area,
+.reader-shell {
+  view-transition-name: udata-page;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+/* 旧页与新页直接叠放，避免 plus-lighter 在滑动交叉时泛白 */
+::view-transition-old(udata-page),
+::view-transition-new(udata-page) {
+  mix-blend-mode: normal;
+}
+
+@keyframes udata-vt-out-back {
+  from { opacity: 1; transform: translateX(0); }
+  to { opacity: 0; transform: translateX(26%); }
+}
+
+@keyframes udata-vt-in-back {
+  from { opacity: .35; transform: translateX(-16%); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+html[data-nav-motion="back"]::view-transition-old(udata-page) {
+  animation: udata-vt-out-back .24s cubic-bezier(.4, 0, .2, 1) both;
+}
+
+html[data-nav-motion="back"]::view-transition-new(udata-page) {
+  animation: udata-vt-in-back .3s cubic-bezier(.22, .61, .36, 1) both;
+}
+
+/* ---------- 3. 不支持 View Transitions 时的 CSS 兜底 ---------- */
+@keyframes udata-back-fallback {
+  from { opacity: .35; transform: translateX(-16px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+.page-content.anim-back {
+  animation: udata-back-fallback .24s cubic-bezier(.22, .61, .36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button:not(:disabled),
+  a[href] {
+    transition: none;
+  }
+  button:not(:disabled):active,
+  a[href]:active {
+    scale: 1;
+  }
+  .page-content.anim-back {
+    animation: none;
+  }
+}

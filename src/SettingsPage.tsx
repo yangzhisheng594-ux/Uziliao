@@ -21,6 +21,7 @@ import { DiagnosticsFold } from './DiagnosticsFold'
 import { isCrashUploadEnabled, setCrashUploadEnabled } from './lib/diagnostics'
 import { applyZlkpack, backupFileName, createZlkpack, saveZlkpack, validateZlkpack } from './lib/zlkpack'
 import { applyTheme, readStoredTheme, THEMES, type ThemeId } from './lib/theme'
+import { runBackMotion } from './lib/motion'
 import {
   floatBallCanDraw, isAndroidUA, isNativeFloatBallSupported, isTauriEnv,
   loadFloatingBallSettings, requestFloatBallPermission, saveFloatingBallSettings,
@@ -139,8 +140,8 @@ export function SettingsPage({
   useEffect(() => {
     const back = (event: Event) => {
       event.preventDefault()
-      if (showGeek) setShowGeek(false)
-      else if (showLegal) setShowLegal(false)
+      if (showGeek) runBackMotion(() => setShowGeek(false))
+      else if (showLegal) runBackMotion(() => setShowLegal(false))
       else onBack()
     }
     window.addEventListener('library-back', back)
@@ -155,8 +156,8 @@ export function SettingsPage({
 
   const minutes = Math.floor(seconds / 60)
 
-  if (showGeek) return <GeekCustomizePage onBack={() => setShowGeek(false)} />
-  if (showLegal) return <LegalPage onBack={() => setShowLegal(false)} />
+  if (showGeek) return <GeekCustomizePage onBack={() => runBackMotion(() => setShowGeek(false))} />
+  if (showLegal) return <LegalPage onBack={() => runBackMotion(() => setShowLegal(false))} />
 
   return <section className="settings-page">
     <header className="settings-head">

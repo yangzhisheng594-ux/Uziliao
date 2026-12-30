@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Loader2 } from 'lucide-react'
 import {
+  clearLionAccount,
   importLionTimetable,
   loadLionAccount,
   planTimetableApply,
@@ -14,7 +15,7 @@ type ImportSummary = { count: number; total: number; year: number; term: number 
 
 /**
  * 华农教务账号面板：只做一件事——学号密码点「登录」，课表直接进课表页；
- * 已经登录过的话按钮就是「刷新」，再点一次同步。账号留在这台设备上，重开自动填好。
+ * 已经登录过的话按钮就是「刷新」，再点一次同步；「退出登录」清掉本机账号方便换号。账号留在这台设备上，重开自动填好。
  */
 export function CampusAccountPanel({ onClose, onImported }: {
   onClose: () => void
@@ -89,6 +90,15 @@ export function CampusAccountPanel({ onClose, onImported }: {
     }
   }
 
+  const logout = () => {
+    clearLionAccount()
+    setAccount(null)
+    setUsername('')
+    setPassword('')
+    setError('')
+    setDone('')
+  }
+
   return createPortal(<div className="hzau-layer">
     <button type="button" className="hzau-mask" aria-label="关闭" onClick={onClose} />
     <section className="hzau-sheet" role="dialog" aria-modal="true" aria-label="华农教务">
@@ -122,6 +132,7 @@ export function CampusAccountPanel({ onClose, onImported }: {
           {busy ? <><Loader2 size={16} className="hzau-spin" />登录中</> : (account ? '刷新' : '登录')}
         </button>
       </div>
+      {account && !busy && <button type="button" className="hzau-logout" onClick={logout}>退出登录</button>}
     </section>
   </div>, document.body)
 }

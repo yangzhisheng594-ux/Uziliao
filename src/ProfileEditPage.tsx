@@ -5,6 +5,8 @@ import {
   PROFILE_GENDERS, PROFILE_GRADES, PROFILE_LIMITS,
   type Gender, type UserProfile,
 } from './lib/userProfile'
+import { CampusAccountPanel } from './CampusAccountPanel'
+import { loadLionAccount } from './lib/hzauCampus'
 import './ProfileEdit.css'
 
 type TextField = 'name' | 'nickname' | 'major' | 'bio'
@@ -56,6 +58,8 @@ export function ProfileEditPage({
   const [sheet, setSheet] = useState<Sheet>(null)
   const [draft, setDraft] = useState('')
   const [avatarError, setAvatarError] = useState(false)
+  const [campusOpen, setCampusOpen] = useState(false)
+  const [signedIn, setSignedIn] = useState(() => Boolean(loadLionAccount()))
   const fileRef = useRef<HTMLInputElement>(null)
 
   const closeSheet = () => setSheet(null)
@@ -64,12 +68,13 @@ export function ProfileEditPage({
   useEffect(() => {
     const back = (event: Event) => {
       event.preventDefault()
+      if (campusOpen) { setCampusOpen(false); return }
       if (sheet) { setSheet(null); return }
       onBack()
     }
     window.addEventListener('library-back', back)
     return () => window.removeEventListener('library-back', back)
-  }, [sheet, onBack])
+  }, [sheet, campusOpen, onBack])
 
   useEffect(() => {
     if (!sheet) return
@@ -148,6 +153,21 @@ export function ProfileEditPage({
         <ChevronRight size={18} className="settings-row-end" />
       </button>)}
     </div>
+
+    <div className="settings-group profile-group">
+      <button
+        type="button"
+        className="settings-row settings-row-button profile-row"
+        data-profile-account
+        onClick={() => setCampusOpen(true)}
+      >
+        <span className="profile-row-label">账号</span>
+        <span className={`profile-row-value${signedIn ? '' : ' is-empty'}`}>{signedIn ? '已登录' : '未登录'}</span>
+        <ChevronRight size={18} className="settings-row-end" />
+      </button>
+    </div>
+
+    {campusOpen && <CampusAccountPanel onClose={() => { setCampusOpen(false); setSignedIn(Boolean(loadLionAccount())) }} />}
 
     {/* 弹层挂 body：页面切换动画留了 transform，会把 fixed 的包含块改成内容区，底部 tabbar 就会盖上来 */}
     {sheet && createPortal(<div className="profile-sheet-mask" onClick={closeSheet}>

@@ -10,7 +10,6 @@ import { MedalPage } from './MedalPage'
 import { SettingsPage } from './SettingsPage'
 import { MyCommentsPage } from './MyCommentsPage'
 import { ProfileEditPage } from './ProfileEditPage'
-import { CampusAccountPanel } from './CampusAccountPanel'
 import { displayName, loadProfile, saveProfile, type UserProfile } from './lib/userProfile'
 import { loadGeekConfig } from './lib/geek/customization'
 import { runBackMotion } from './lib/motion'
@@ -23,8 +22,6 @@ export function ProfilePage({ documents, noteCount, shelfCount, trashCount, onNa
   // 设置页挂在「我」里面：不放 App 路由，返回键逻辑更简单，也不会和底部导航抢状态
   const [showSettings,setShowSettings] = useState(() => { const v = restoreSettingsOnMount; restoreSettingsOnMount = false; return v })
   const [showProfileEdit,setShowProfileEdit] = useState(false)
-  // 头像点开的是华农教务账号（学号密码 → 自动导课表）；改资料点名字
-  const [showCampus,setShowCampus] = useState(false)
   // 资料只在本机：进页读一次，改完立刻落盘，返回不会丢
   const [profile,setProfile] = useState<UserProfile>(() => loadProfile())
   const [showMessages,setShowMessages] = useState(false)
@@ -70,9 +67,9 @@ export function ProfilePage({ documents, noteCount, shelfCount, trashCount, onNa
       <ChevronRight size={17} />
     </button>
   })}</div> : <p className="reading-time-empty">还没有阅读记录</p>) : (filterDocs.length ? filterDocs.map(d=><button type="button" className="profile-document" key={d.id} onClick={()=>onOpen(d)}><BookOpen size={20}/>{d.name}</button>) : <p className="reading-time-empty">这里还空着，去书架挑一本读起来</p>)}</section>
-  return <><section className="personal-page weread-me">
+  return <section className="personal-page weread-me">
     <header className="me-header">
-      <button type="button" className="me-avatar-btn" aria-label="华农教务账号与课表导入" onClick={()=>setShowCampus(true)}>
+      <button type="button" className="me-avatar-btn" aria-label="编辑我的资料" onClick={()=>setShowProfileEdit(true)}>
         <img src={profile.avatar || '/app-icon.png'} alt=""/>
       </button>
       <div className="me-name-row">
@@ -140,9 +137,6 @@ export function ProfilePage({ documents, noteCount, shelfCount, trashCount, onNa
       </button>
     )}
   </section>
-
-  {showCampus && <CampusAccountPanel onClose={()=>setShowCampus(false)} />}
-  </>
 }
 
 

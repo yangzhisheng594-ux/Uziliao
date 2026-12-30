@@ -7,7 +7,7 @@
   display: grid;
   place-items: center;
   padding: 20px;
-  background: var(--c-rgb-202432-38);
+  background: var(--c-rgba-18-18-18-32);
   backdrop-filter: blur(6px);
 }
 .update-mask.is-forced { z-index: var(--z-1000); }
@@ -19,7 +19,7 @@
   padding: 22px 20px 16px;
   border-radius: 26px;
   background: var(--c-fff);
-  box-shadow: 0 24px 80px var(--c-rgb-000-18);
+  box-shadow: 0 24px 80px var(--c-rgba-25-43-30-18);
 }
 
 .update-state {

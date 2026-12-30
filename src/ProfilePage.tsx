@@ -23,7 +23,7 @@ export function ProfilePage({ documents, noteCount, shelfCount, trashCount, onNa
   // 设置页挂在「我」里面：不放 App 路由，返回键逻辑更简单，也不会和底部导航抢状态
   const [showSettings,setShowSettings] = useState(() => { const v = restoreSettingsOnMount; restoreSettingsOnMount = false; return v })
   const [showProfileEdit,setShowProfileEdit] = useState(false)
-  // 头像点开的是华农教务账号（学号密码 → 自动导课表）；改资料还是点名字或面板里的入口
+  // 头像点开的是华农教务账号（学号密码 → 自动导课表）；改资料点名字
   const [showCampus,setShowCampus] = useState(false)
   // 资料只在本机：进页读一次，改完立刻落盘，返回不会丢
   const [profile,setProfile] = useState<UserProfile>(() => loadProfile())
@@ -141,10 +141,7 @@ export function ProfilePage({ documents, noteCount, shelfCount, trashCount, onNa
     )}
   </section>
 
-  {showCampus && <CampusAccountPanel
-    onClose={()=>setShowCampus(false)}
-    onEditProfile={()=>{ setShowCampus(false); setShowProfileEdit(true) }}
-  />}
+  {showCampus && <CampusAccountPanel onClose={()=>setShowCampus(false)} />}
   </>
 }
 

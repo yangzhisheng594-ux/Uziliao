@@ -820,11 +820,10 @@ export function TimetablePage({ documents, onOpenDocument, onOpenRecording, onIm
         </div>
         <div className="tt-json-box" data-tt-hzau-box>
           <div>
-            <b>华农教务自动导入</b>
-            <small>学号密码登录一次，本学期课表直接进来；以后再点一次就是同步</small>
+            <b>华农教务</b>
           </div>
           <div className="tt-json-actions">
-            <button type="button" className="button button-secondary" onClick={() => { setImportGuide(false); setCampusOpen(true) }}><KeyRound size={15} />学号密码导入</button>
+            <button type="button" className="button button-secondary" onClick={() => { setImportGuide(false); setCampusOpen(true) }}><KeyRound size={15} />学号密码</button>
           </div>
         </div>
         {wechatHint && <p className="tt-import-note" role="alert">{wechatHint}</p>}

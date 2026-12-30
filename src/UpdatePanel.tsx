@@ -1,58 +1,62 @@
 import { useEffect, useRef, useState } from 'react'
-import { X, Download, CheckCircle2, ShieldAlert } from 'lucide-react'
 import { checkForUpdate, exitApp, nativeUpdateBridge, type UpdateCheck } from './lib/updater'
 import { useBackLayer } from './lib/backLayer'
 import './UpdatePanel.css'
 
 /**
- * 应用内更新面板。
+ * 更新面板：一屏说完——标签 + 大小、发现新版本、旧 → 新、说明、一个大主按钮。
  * 安卓：GitHub Release → 原生下载 → 系统安装器；桌面：打开 Release 页面。
- * 不在后台静默装，系统要求用户确认，这条路只把确认前的步骤省掉。
  */
 export function UpdatePanel({ onClose, forced = false, initialCheck = null }: { onClose: () => void; forced?: boolean; initialCheck?: UpdateCheck | null }) {
   const [checking, setChecking] = useState(!initialCheck)
   const [result, setResult] = useState<UpdateCheck | null>(initialCheck)
-  const [phase, setPhase] = useState<'idle' | 'downloading' | 'verifying' | 'ready' | 'permission'>('idle')
+  const [phase, setPhase] = useState<'idle' | 'downloading' | 'ready' | 'permission'>('idle')
   const [percent, setPercent] = useState(0)
   const [downloadId, setDownloadId] = useState('')
   const [error, setError] = useState('')
   const bridge = nativeUpdateBridge()
-  useBackLayer(true, onClose)
+  const mustUpdate = forced || Boolean(result?.forced)
   const timer = useRef<number | null>(null)
   const downloadStart = useRef(0)
   const lastProgress = useRef({ at: 0, bytes: 0 })
   const stopPolling = () => {
     if (timer.current !== null) { window.clearInterval(timer.current); timer.current = null }
   }
-  const cancelDownload = () => {
+  const close = () => {
     stopPolling()
-    setPhase('idle')
-    setError('已取消下载，可以重新点下载')
+    if (phase === 'downloading' && downloadId) bridge?.cancel?.(downloadId)
+    onClose()
   }
+  useBackLayer(true, close)
 
   const runCheck = async () => {
     setChecking(true)
     setError('')
-    const next = await checkForUpdate()
-    setResult(next)
+    setResult(await checkForUpdate())
     setChecking(false)
   }
 
   const hadInitial = useRef(initialCheck !== null)
   useEffect(() => { if (!hadInitial.current) void runCheck() }, [])
-
   useEffect(() => () => {
     if (timer.current !== null) window.clearInterval(timer.current)
   }, [])
 
   const latest = result?.release
+  const hasUpdate = Boolean(latest && result?.hasUpdate)
   const canDownload = Boolean(bridge?.download && latest?.apk)
+  const sizeText = !latest?.apk?.size
+    ? ''
+    : latest.apk.size >= 1048576 ? `${(latest.apk.size / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(latest.apk.size / 1024))} KB`
+  const notes = latest
+    ? latest.notes.split(/\r?\n/).map(line => line.trim().replace(/^[-*•]\s*/, '')).filter(Boolean).slice(0, 8)
+    : []
 
   const startDownload = () => {
     if (!bridge?.download || !latest?.apk) return
     const apk = latest.apk
     const id = bridge.download(apk.url, latest.version)
-    if (!id) { setError('下载没有启动，请稍后重试'); return }
+    if (!id) { setError('下载没有启动'); return }
     setDownloadId(id)
     setPhase('downloading')
     setPercent(0)
@@ -66,7 +70,7 @@ export function UpdatePanel({ onClose, forced = false, initialCheck = null }: { 
       if (now - downloadStart.current > 5 * 60 * 1000 || now - lastProgress.current.at > 60 * 1000) {
         stopPolling()
         setPhase('idle')
-        setError('下载卡住了，点下载重新来一次')
+        setError('下载超时')
         return
       }
       const raw = bridge.progress?.(id) ?? ''
@@ -80,12 +84,12 @@ export function UpdatePanel({ onClose, forced = false, initialCheck = null }: { 
           setPercent(100)
           const verified = bridge.verify?.(id, apk.sha256 ?? '') ?? 'ok'
           if (verified === 'ok') { setPhase('ready'); setError('') }
-          else if (verified === 'unknown') { setPhase('ready'); setError('没有官方校验值，确认是从 GitHub 发布页下载的再装') }
-          else { setPhase('idle'); setError('下载包不完整，重新下载一次') }
+          else if (verified === 'unknown') { setPhase('ready'); setError('没有校验值，确认来源再装') }
+          else { setPhase('idle'); setError('安装包校验失败，重试') }
         } else if (state.status === 'failed') {
           if (timer.current !== null) { window.clearInterval(timer.current); timer.current = null }
           setPhase('idle')
-          setError('网络断开，下载没有完成')
+          setError('网络断开')
         }
       } catch { /* 原生进度还没准备好，下一轮再读 */ }
     }, 800)
@@ -93,60 +97,54 @@ export function UpdatePanel({ onClose, forced = false, initialCheck = null }: { 
 
   const install = () => {
     if (!bridge?.install || !downloadId) return
-    const resultCode = bridge.install(downloadId)
-    if (resultCode === 'ok') { setPhase('ready'); setError('') }
-    else if (resultCode === 'permission') { setPhase('permission'); setError('') }
-    else { setError('安装包不存在，请重新下载') }
+    const code = bridge.install(downloadId)
+    if (code === 'ok') { setPhase('ready'); setError('') }
+    else if (code === 'permission') { setPhase('permission'); setError('') }
+    else { setError('安装包不见了，重下') }
   }
 
-  return <div className={`update-mask${forced ? ' is-forced' : ''}`} role="dialog" aria-modal="true" aria-label={forced ? '必须更新' : '检查更新'}>
+  return <div
+    className={`update-mask${mustUpdate ? ' is-forced' : ''}`}
+    role="dialog"
+    aria-modal="true"
+    aria-label={mustUpdate ? '必须更新' : '检查更新'}
+    onClick={event => { if (!mustUpdate && event.target === event.currentTarget) close() }}
+  >
     <div className="update-card">
-      <header className="update-head">
-        <div>
-          <small>U资料</small>
-          <h2>{forced ? '需要更新后才能继续使用' : '检查更新'}</h2>
+      {checking ? <div className="update-state"><span className="update-spinner" />检查中…</div> : hasUpdate && latest ? <>
+        <div className="update-top">
+          <span className={`update-tag${mustUpdate ? ' is-required' : ''}`}>{mustUpdate ? '必须更新' : '新版本'}</span>
+          {sizeText && <span className="update-size">{sizeText}</span>}
         </div>
-        {!forced && <button type="button" className="update-close" aria-label="关闭" onClick={onClose}><X size={20} /></button>}
-      </header>
-
-      {checking ? <div className="update-state"><span className="update-spinner" />正在获取最新版本…</div> : <>
-        {forced && <div className="update-error"><ShieldAlert size={18} /><span>当前版本 v{__APP_VERSION__} 低于最低支持版本{result?.minSupportedVersion ? ` v${result.minSupportedVersion}` : ''}，必须更新后才能继续使用。</span></div>}
-        {error && <div className="update-error"><ShieldAlert size={18} /><span>{error}</span></div>}
-
-        <div className="update-versions">
-          <div><small>当前</small><b>v{__APP_VERSION__}</b></div>
-          <div><small>GitHub 最新</small><b>{latest ? `v${latest.version}` : '获取失败'}</b></div>
-        </div>
-
-        {latest && result?.hasUpdate && <>
-          <div className="update-badge"><Download size={16} />发现新版本</div>
-          {latest.notes && <div className="update-notes">{latest.notes.split(/\r?\n/).filter(Boolean).slice(0, 10).map((line, index) => <p key={`${index}-${line.slice(0, 8)}`}>{line.replace(/^[-*]\s*/, '')}</p>)}</div>}
-          {!latest.apk && <div className="update-hint">这个版本还没上传 APK，先到 GitHub Release 下载。</div>}
-          {phase === 'downloading' && <div className="update-progress"><div><span>正在下载安装包</span><b>{percent}%</b></div><i><em style={{ width: `${percent}%` }} /></i></div>}
-          {phase === 'ready' && <div className="update-success"><CheckCircle2 size={17} />下载完成，可以安装</div>}
-          {phase === 'permission' && <div className="update-hint">已打开系统设置。允许「安装未知应用」后，回来再点一次安装。</div>}
-          <div className="update-actions">
-            {canDownload && phase !== 'downloading' && phase !== 'ready' && <button type="button" className="update-primary" onClick={startDownload}>下载并安装</button>}
-            {phase === 'downloading' && <button type="button" className="update-secondary" onClick={cancelDownload}>取消下载</button>}
-            {phase === 'ready' && <button type="button" className="update-primary" onClick={install}>打开安装器</button>}
-            {phase === 'permission' && <button type="button" className="update-primary" onClick={install}>再点一次安装</button>}
-            {!canDownload && latest.releaseUrl && <a className="update-primary" href={latest.releaseUrl} target="_blank" rel="noreferrer">打开 GitHub 下载</a>}
-            {forced && <button type="button" className="update-secondary" onClick={exitApp}>退出应用</button>}
-          </div>
-        </>}
-
-        {latest && !result?.hasUpdate && <div className="update-latest"><CheckCircle2 size={20} /><b>{forced ? '版本信息还没对上' : '已经是最新版'}</b><small>{forced ? '点重试重新检查，或退出应用' : '无需再下载安装包'}</small></div>}
-        {!latest && !error && <div className="update-latest"><b>暂时拿不到版本信息</b><small>可以稍后再试，或到 GitHub Release 查看</small></div>}
-        {forced && !(latest && result?.hasUpdate) && <div className="update-actions">
-          <button type="button" className="update-secondary" onClick={() => void runCheck()}>重试</button>
-          <button type="button" className="update-secondary" onClick={exitApp}>退出应用</button>
-        </div>}
+        <h2 className="update-title">发现新版本</h2>
+        <p className="update-versions"><span>v{__APP_VERSION__}</span><i>→</i><b>v{latest.version}</b></p>
+        {notes.length > 0 && <ul className="update-notes">{notes.map((line, index) => <li key={`${index}-${line.slice(0, 8)}`}>{line}</li>)}</ul>}
+        {error && <p className="update-error">{error}</p>}
+        {phase === 'downloading'
+          ? <button type="button" className="update-primary is-busy" disabled>正在下载 {percent}%</button>
+          : phase === 'ready' || phase === 'permission'
+            ? <button type="button" className="update-primary" onClick={install}>继续安装</button>
+            : canDownload
+              ? <button type="button" className="update-primary" onClick={startDownload}>下载并安装</button>
+              : latest.releaseUrl
+                ? <a className="update-primary" href={latest.releaseUrl} target="_blank" rel="noreferrer">浏览器打开</a>
+                : null}
+        {!mustUpdate && <button type="button" className="update-later" onClick={close}>稍后</button>}
+      </> : latest && !hasUpdate ? <>
+        <h2 className="update-title">已是最新版本</h2>
+        <p className="update-versions"><b>v{__APP_VERSION__}</b></p>
+        {mustUpdate ? <>
+          <button type="button" className="update-primary" onClick={() => void runCheck()}>重试</button>
+          <button type="button" className="update-later" onClick={exitApp}>退出应用</button>
+        </> : <button type="button" className="update-later" onClick={close}>关闭</button>}
+      </> : <>
+        <h2 className="update-title">检查失败</h2>
+        <p className="update-error">{result?.error || error || '网络不可用'}</p>
+        <button type="button" className="update-primary" onClick={() => void runCheck()}>重试</button>
+        {mustUpdate
+          ? <button type="button" className="update-later" onClick={exitApp}>退出应用</button>
+          : <button type="button" className="update-later" onClick={close}>稍后</button>}
       </>}
-
-      <footer className="update-foot">
-        <span>{forced ? '必须更新后才能继续使用' : '只从 GitHub Release 下载'}</span>
-        {latest?.releaseUrl && <a href={latest.releaseUrl} target="_blank" rel="noreferrer">查看发布页</a>}
-      </footer>
     </div>
   </div>
 }

@@ -1,3 +1,5 @@
+/* 更新弹层：对齐小U 的更新卡——左上标签 + 右上大小、发现新版本、旧 → 新、圆点说明、一个大主按钮。
+   色值/字号/层级一律走 theme.css 的 token（B093–B095 门禁）。 */
 .update-mask {
   position: fixed;
   inset: 0;
@@ -9,52 +11,19 @@
   backdrop-filter: blur(6px);
 }
 .update-mask.is-forced { z-index: var(--z-1000); }
-.update-actions { flex-wrap: wrap; }
 
 .update-card {
-  width: min(100%, 430px);
+  width: min(100%, 400px);
   max-height: min(86vh, 640px);
   overflow: auto;
-  padding: 22px 20px 18px;
-  border-radius: 22px;
+  padding: 22px 20px 16px;
+  border-radius: 26px;
   background: var(--c-fff);
   box-shadow: 0 24px 80px var(--c-rgb-000-18);
 }
 
-.update-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 14px;
-}
-
-.update-head small {
-  color: var(--wr-text-3);
-  font-size: calc(11px * var(--fs-s, 1));
-}
-
-.update-head h2 {
-  margin: 2px 0 0;
-  color: var(--wr-text-1);
-  font-size: var(--wr-fs-20);
-  line-height: 1.2;
-}
-
-.update-close {
-  width: 44px;
-  height: 44px;
-  margin: -8px -8px 0 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--wr-text-2);
-  display: grid;
-  place-items: center;
-}
-.update-close:active { background: var(--wr-line); }
-
 .update-state {
-  min-height: 150px;
+  min-height: 120px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -74,176 +43,121 @@
 
 @keyframes update-spin { to { transform: rotate(360deg); } }
 
-.update-error {
+.update-top {
   display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin: 14px 0 0;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: var(--c-fff3ee);
-  color: var(--c-a64422);
-  font-size: calc(12px * var(--fs-s, 1));
-  line-height: 1.55;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
 }
 
-.update-versions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-  margin-top: 18px;
-}
-
-.update-versions > div {
-  padding: 12px;
-  border: 1px solid var(--wr-line);
-  border-radius: 14px;
-  background: var(--c-faf9f7);
-}
-
-.update-versions small {
-  display: block;
-  color: var(--wr-text-3);
-  font-size: calc(11px * var(--fs-s, 1));
-}
-
-.update-versions b {
-  display: block;
-  margin-top: 3px;
-  color: var(--wr-text-1);
-  font-size: calc(16px * var(--fs-l, 1));
-  font-variant-numeric: tabular-nums;
-}
-
-.update-badge {
+.update-tag {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  margin-top: 16px;
-  padding: 5px 10px;
-  border-radius: 999px;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: var(--wr-radius-pill);
   background: var(--wr-accent-weak);
   color: var(--wr-accent);
   font-size: calc(12px * var(--fs-s, 1));
   font-weight: 600;
 }
+.update-tag.is-required { background: var(--c-fff1ef); color: var(--wr-danger); }
 
-.update-notes {
-  margin-top: 12px;
-  padding: 12px;
-  border-radius: 14px;
-  background: var(--c-faf9f7);
-  color: var(--wr-text-2);
-}
-
-.update-notes p {
-  margin: 0 0 5px;
-  font-size: calc(12px * var(--fs-s, 1));
-  line-height: 1.65;
-}
-.update-notes p:last-child { margin-bottom: 0; }
-
-.update-hint {
-  margin-top: 12px;
+.update-size {
   color: var(--wr-text-3);
-  font-size: calc(12px * var(--fs-s, 1));
-  line-height: 1.6;
+  font-size: calc(13px * var(--fs-s, 1));
+  font-variant-numeric: tabular-nums;
 }
 
-.update-progress {
-  margin-top: 14px;
+.update-title {
+  margin: 0;
+  color: var(--wr-text);
+  font-size: calc(22px * var(--fs-l, 1));
+  font-weight: 700;
+  line-height: 1.25;
 }
-.update-progress > div {
+
+.update-versions {
   display: flex;
-  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin: 8px 0 0;
+  font-size: calc(15px * var(--fs-m, 1));
+  font-variant-numeric: tabular-nums;
+}
+.update-versions span { color: var(--wr-text-3); }
+.update-versions i { font-style: normal; color: var(--wr-text-3); }
+.update-versions b { color: var(--wr-accent); font-weight: 700; }
+
+/* 只改更新卡里的说明列表，App 里复用 .update-notes 的弹窗仍按 Learning.css */
+.update-card .update-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 16px 0 0;
+  padding: 14px 16px;
+  list-style: none;
+  border-radius: 16px;
+  background: var(--wr-surface);
+}
+.update-card .update-notes li {
+  position: relative;
+  margin: 0;
+  padding-left: 14px;
   color: var(--wr-text-2);
-  font-size: calc(12px * var(--fs-s, 1));
+  font-size: calc(13px * var(--fs-m, 1));
+  line-height: 1.55;
 }
-.update-progress b { color: var(--wr-accent); font-variant-numeric: tabular-nums; }
-.update-progress i {
-  display: block;
-  height: 7px;
-  margin-top: 7px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: var(--wr-line);
-}
-.update-progress em {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
+.update-card .update-notes li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.62em;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
   background: var(--wr-accent);
-  transition: width 0.3s ease;
 }
 
-.update-success {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin-top: 12px;
-  color: var(--c-23845b);
+.update-error {
+  margin: 12px 0 0;
+  color: var(--wr-danger);
   font-size: calc(12px * var(--fs-s, 1));
-  font-weight: 600;
-}
-
-.update-actions {
-  display: flex;
-  gap: 9px;
-  margin-top: 16px;
+  line-height: 1.5;
 }
 
 .update-primary {
-  min-height: 44px;
-  padding: 0 16px;
-  border: 0;
-  border-radius: 13px;
-  background: var(--wr-accent);
-  color: var(--c-fff);
-  font-size: calc(13px * var(--fs-m, 1));
-  font-weight: 600;
-  display: inline-flex;
+  display: flex;
   align-items: center;
   justify-content: center;
+  width: 100%;
+  min-height: 52px;
+  margin-top: 18px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--wr-radius-m);
+  background: var(--wr-accent);
+  color: var(--wr-on-accent);
+  font-size: calc(16px * var(--fs-m, 1));
+  font-weight: 600;
   text-decoration: none;
 }
+.update-primary:active { background: var(--wr-accent-press); }
+.update-primary.is-busy { opacity: 0.55; }
 
-.update-secondary {
-  min-height: 44px;
-  padding: 0 16px;
-  border: 1px solid var(--wr-line);
-  border-radius: 13px;
+.update-later {
+  display: block;
+  width: 100%;
+  min-height: 42px;
+  margin-top: 6px;
+  border: 0;
   background: transparent;
-  color: var(--wr-text-2);
-  font-size: calc(13px * var(--fs-m, 1));
-  font-weight: 600;
-}
-
-.update-latest {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 5px;
-  padding: 30px 10px 18px;
-  color: var(--wr-text-1);
-  text-align: center;
-}
-.update-latest svg { color: var(--c-23845b); }
-.update-latest b { font-size: calc(15px * var(--fs-m, 1)); }
-.update-latest small { color: var(--wr-text-3); font-size: calc(12px * var(--fs-s, 1)); }
-
-.update-foot {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-  margin-top: 16px;
-  padding-top: 12px;
-  border-top: 1px solid var(--wr-line);
   color: var(--wr-text-3);
-  font-size: calc(11px * var(--fs-s, 1));
+  font-size: calc(13px * var(--fs-s, 1));
 }
-.update-foot a { color: var(--wr-accent); text-decoration: none; }
 
 @media (max-width: 760px) {
-  .update-mask { padding: 12px; align-items: end; }
-  .update-card { max-height: 88vh; border-radius: 24px 24px 18px 18px; padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+  .update-mask { padding: 16px; }
+  .update-card { padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px)); }
 }

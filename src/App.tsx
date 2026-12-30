@@ -27,6 +27,8 @@ import { addMaterials, loadMaterials, makeMaterial, saveMaterials } from './lib/
 import { QuizPage } from './QuizPage'
 import { ReviewPage } from './ReviewPage'
 import { TimetablePage } from './TimetablePage'
+import { UpdatePanel } from './UpdatePanel'
+import { checkForceUpdate, exitApp, type UpdateCheck } from './lib/updater'
 import { PrivacyPage } from './PrivacyPage'
 import { ensureSeed } from './lib/localStore'
 import { initializeClassAiConfig } from './lib/classAi'
@@ -356,6 +358,7 @@ function App() {
   // 安卓上每次换版本都弹一次自检卡：界面版本 vs 安装包版本，直接看出是否在读旧资源
   const build = useMemo(() => nativeBuildInfo(), [])
   const [showSelfCheck, setShowSelfCheck] = useState(() => Boolean(build && readText('zlk-selfcheck') !== build.versionName))
+  const [forceUpdate, setForceUpdate] = useState<UpdateCheck | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -364,6 +367,14 @@ function App() {
 
   // 启动时静默查一次版本：只有 Release 里写了「最低支持版本」且当前低于它，才弹不可关闭的强更页；
   // 离线/请求失败一律放行，不拿联网失败卡住离线使用。拿到最新 Release 后顺便补发排队中的崩溃报警。
+  useEffect(() => {
+    let cancelled = false
+    void checkForceUpdate().then(result => {
+      if (cancelled || !result.forced) return
+      setForceUpdate({ release: result.release, hasUpdate: result.hasUpdate, forced: true, minSupportedVersion: result.minSupportedVersion, error: '' })
+    })
+    return () => { cancelled = true }
+  }, [])
   // 题库种子只写一次（localStore 里用模块级 Promise 兜 StrictMode 双挂载）。
   // 以前 ensureSeed 从来没被调用过，所以「真题」进去是空的——不是没数据，是根本没种下去。
   useEffect(() => { void ensureSeed().catch(() => undefined) }, [])
@@ -1306,6 +1317,7 @@ function App() {
       </div></div>}
       {showSelfCheck && build && <div className="modal-backdrop"><div className="modal selfcheck-modal" role="dialog" aria-modal="true"><div className="modal-heading"><div><h2>版本自检</h2><p>先确认你用的是这次装的包</p></div><button type="button" className="icon-button" aria-label="关闭" onClick={() => { writeText('zlk-selfcheck', build.versionName); setShowSelfCheck(false) }}><X size={18} /></button></div><ul className="update-notes"><li>界面版本：{__APP_VERSION__}</li><li>安装包版本：{build.versionName}</li><li>包名：{build.packageName}</li></ul>{build.versionName !== __APP_VERSION__ ? <p className="selfcheck-bad">装的是 {build.versionName}，界面停在 {__APP_VERSION__}，是旧缓存：点「清缓存并重启」。</p> : <p className="selfcheck-ok">界面与安装包一致，可以正常使用。</p>}<div className="modal-footer">{build.versionName !== __APP_VERSION__ && <button type="button" className="button button-secondary" onClick={() => clearWebCache()}>清缓存并重启</button>}<button type="button" className="button button-primary" onClick={() => { writeText('zlk-selfcheck', build.versionName); setShowSelfCheck(false) }}><Check size={16} />我知道了</button></div></div></div>}
       {showUpdate && <div className="modal-backdrop"><div className="modal update-modal" role="dialog" aria-modal="true"><div className="modal-heading"><div><h2>更新到 {__APP_VERSION__}（{RELEASE_STATUS}）</h2><p>本次更新内容</p></div><button type="button" className="icon-button" aria-label="关闭" onClick={() => { writeText('ziliaoku-last-version', __APP_VERSION__); setShowUpdate(false) }}><X size={18} /></button></div><ul className="update-notes">{(RELEASE_NOTES_CURRENT.length ? RELEASE_NOTES_CURRENT : ['本版以稳定性修复为主。']).map(note => <li key={note}>{note}</li>)}</ul><div className="modal-footer"><span>音频、笔记、资料只存本机</span><button type="button" className="button button-primary" onClick={() => { writeText('ziliaoku-last-version', __APP_VERSION__); setShowUpdate(false) }}><Check size={16} />知道了</button></div></div></div>}
+      {forceUpdate && <UpdatePanel forced initialCheck={forceUpdate} onClose={exitApp} />}
       {toast && <div className="toast"><Check size={16} />{toast}</div>}
       <ConfirmHost />
       <nav className="mobile-tabbar">{bottomModules.map(mod => {

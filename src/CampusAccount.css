@@ -1,0 +1,152 @@
+/* 华农教务账号面板：底部抽屉，跟课表里的导入弹层同一套观感，但不依赖 Timetable.css。
+   色值/字号/层级一律走 theme.css 的 token（B093–B095 门禁）。 */
+.hzau-layer {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-1000);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.hzau-mask {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: var(--c-rgba-14-25-38-36);
+  backdrop-filter: blur(3px);
+}
+
+.hzau-sheet {
+  position: relative;
+  z-index: var(--z-1);
+  width: min(100%, 460px);
+  max-height: 90dvh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  padding: 15px 17px calc(18px + var(--safe-bottom));
+  border-radius: 22px 22px 0 0;
+  background: var(--wr-page);
+  box-shadow: 0 -10px 36px var(--c-rgba-18-34-52-18);
+  animation: hzau-sheet-up .24s cubic-bezier(.2, .8, .2, 1) both;
+}
+
+.hzau-sheet > header {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.hzau-sheet > header > div {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.hzau-sheet > header b {
+  color: var(--wr-text);
+  font-size: calc(18px * var(--fs-l));
+  font-weight: 500;
+}
+
+.hzau-sheet > header small {
+  color: var(--wr-text-3);
+  font-size: calc(11px * var(--fs-s));
+  line-height: 1.6;
+}
+
+.hzau-close {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--wr-surface);
+  color: var(--wr-text-3);
+  font-size: var(--wr-fs-20);
+  line-height: 1;
+}
+
+.hzau-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.hzau-field > span {
+  color: var(--wr-text-3);
+  font-size: var(--wr-fs-cap);
+}
+
+.hzau-field > input {
+  height: 46px;
+  padding: 0 12px;
+  border: 1px solid var(--wr-line);
+  border-radius: 11px;
+  background: var(--wr-surface);
+  color: var(--wr-text);
+  font-size: var(--wr-fs-body);
+}
+
+.hzau-field > input:focus {
+  outline: none;
+  border-color: var(--wr-accent);
+}
+
+.hzau-hint {
+  margin: 0;
+  color: var(--wr-text-3);
+  font-size: calc(11px * var(--fs-s));
+  line-height: 1.7;
+}
+
+.hzau-error {
+  margin: 0;
+  color: var(--wr-danger);
+  font-size: calc(12px * var(--fs-s));
+  line-height: 1.6;
+}
+
+.hzau-done {
+  margin: 0;
+  color: var(--wr-accent);
+  font-size: calc(12px * var(--fs-s));
+  line-height: 1.6;
+}
+
+.hzau-actions {
+  display: grid;
+  grid-template-columns: 1fr 1.35fr;
+  gap: 8px;
+  padding-top: 3px;
+}
+
+.hzau-actions-single {
+  grid-template-columns: 1fr;
+}
+
+.hzau-actions .button {
+  justify-content: center;
+  min-height: 46px;
+}
+
+.hzau-spin {
+  animation: hzau-spin .9s linear infinite;
+}
+
+@keyframes hzau-sheet-up {
+  from { transform: translateY(30px); opacity: .55; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+@keyframes hzau-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hzau-sheet { animation: none; }
+  .hzau-spin { animation: none; }
+}

@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { MouseEvent as ReactMouseEvent } from 'react'
-import { CalendarDays, ChevronLeft, ChevronRight, Download, FileJson, Minus, Plus, Upload } from 'lucide-react'
+import { CalendarDays, ChevronLeft, ChevronRight, Download, FileJson, KeyRound, Minus, Plus, Upload } from 'lucide-react'
 import { ICS_ACCEPT } from './lib/filetypes'
 import {
   DEFAULT_SLOTS, WEEKDAY_LABELS, loadBlocks, loadTerm, maxWeekFor, saveBlocks, saveTerm,
@@ -25,6 +25,7 @@ import { formatDayTitle, formatWeekLabel } from './lib/scheduleLabels'
 import { openExternal } from './lib/links'
 import { CourseDetail } from './CourseDetail'
 import { AddCoursePage, type AddCourseValues, type CourseSegment } from './AddCoursePage'
+import { CampusAccountPanel } from './CampusAccountPanel'
 import './Timetable.css'
 
 const TOTAL_ROWS = 12
@@ -68,6 +69,8 @@ export function TimetablePage({ documents, onOpenDocument, onOpenRecording, onIm
   const [importFailure, setImportFailure] = useState<ImportFailure | null>(null)
   const [saveHint, setSaveHint] = useState('')
   const [importGuide, setImportGuide] = useState(false)
+  // 华农教务账号面板：跟「我」页头像共用同一个面板，导入结果两边一致
+  const [campusOpen, setCampusOpen] = useState(false)
   const [wechatHint, setWechatHint] = useState('')
   const [icsPaste, setIcsPaste] = useState('')
   const [activeBlock, setActiveBlock] = useState<CourseBlock | null>(null)
@@ -171,6 +174,19 @@ export function TimetablePage({ documents, onOpenDocument, onOpenRecording, onIm
   const reportImportFailure = useCallback((message: string, details: string[] = [], title = '导入失败') => {
     setImportFailure({ title, message, details })
   }, [])
+
+  /** 教务面板已经写进本机存储，这里只负责把页面状态对齐（含跳到当前周）。 */
+  const applyLionImport = useCallback((summary: { count: number }) => {
+    const nextBlocks = loadBlocks()
+    const nextTerm = loadTerm()
+    setBlocks(nextBlocks)
+    setTerm(nextTerm)
+    const week = weekOf(nextTerm, new Date())
+    if (week) { setViewWeek(week); scrollToWeek(week, true) }
+    setImportFailure(null)
+    setImportNote('')
+    setImportToast(`已导入 ${summary.count} 门课`)
+  }, [scrollToWeek])
 
   /** 一段 ICS 文本落到课表：选择器导入和微信分享共用同一条路径。 */
   const applyIcsText = useCallback((text: string) => {
@@ -802,6 +818,15 @@ export function TimetablePage({ documents, onOpenDocument, onOpenRecording, onIm
             <button type="button" className="button button-secondary" data-tt-import-table onClick={() => { setImportGuide(false); tableFileRef.current?.click() }}><Upload size={15} />导入表格</button>
           </div>
         </div>
+        <div className="tt-json-box" data-tt-hzau-box>
+          <div>
+            <b>华农教务自动导入</b>
+            <small>学号密码登录一次，本学期课表直接进来；以后再点一次就是同步</small>
+          </div>
+          <div className="tt-json-actions">
+            <button type="button" className="button button-secondary" onClick={() => { setImportGuide(false); setCampusOpen(true) }}><KeyRound size={15} />学号密码导入</button>
+          </div>
+        </div>
         {wechatHint && <p className="tt-import-note" role="alert">{wechatHint}</p>}
         <footer>
           <button type="button" className="button button-secondary" onClick={openWeChat}>从微信找</button>
@@ -809,6 +834,8 @@ export function TimetablePage({ documents, onOpenDocument, onOpenRecording, onIm
         </footer>
       </section>
     </div>, document.body)}
+
+    {campusOpen && <CampusAccountPanel onClose={() => setCampusOpen(false)} onImported={applyLionImport} />}
 
     {jumpOpen && createPortal(<div className="tt-range-layer">
       <button type="button" className="tt-range-mask" aria-label="关闭查日期" onClick={() => setJumpOpen(false)} />

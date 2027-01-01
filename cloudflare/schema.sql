@@ -41,6 +41,21 @@ CREATE TABLE IF NOT EXISTS crashes (
   detail TEXT NOT NULL DEFAULT ''
 );
 
+CREATE TABLE IF NOT EXISTS feedback (
+  id TEXT PRIMARY KEY,
+  source TEXT NOT NULL DEFAULT 'xiaou',
+  subject TEXT NOT NULL DEFAULT '',
+  category TEXT NOT NULL DEFAULT '',
+  content TEXT NOT NULL DEFAULT '',
+  contact TEXT NOT NULL DEFAULT '',
+  app_version TEXT NOT NULL DEFAULT '',
+  version_code INTEGER NOT NULL DEFAULT 0,
+  platform TEXT NOT NULL DEFAULT '',
+  logs TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_feedback_created ON feedback (created_at);
+
 CREATE TABLE IF NOT EXISTS uploads (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL,
@@ -74,4 +89,28 @@ CREATE TABLE IF NOT EXISTS email_codes (
   attempts INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL,
   PRIMARY KEY (email, purpose)
+);
+
+-- 小U 运营埋点：只收设备匿名 ID、事件名、版本、功能名，不收学号姓名手机号。
+-- day 为服务器侧北京时间切天，客户端改系统时间影响不到统计。
+CREATE TABLE IF NOT EXISTS app_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  uid TEXT NOT NULL,
+  event TEXT NOT NULL,
+  ver TEXT NOT NULL DEFAULT '',
+  vc INTEGER NOT NULL DEFAULT 0,
+  extra TEXT NOT NULL DEFAULT '',
+  day TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_app_events_day ON app_events (day, event);
+CREATE INDEX IF NOT EXISTS idx_app_events_uid ON app_events (uid, day);
+
+-- 每日运营快照：GitHub 只给累计下载数，每天存一次才能算"每日下载"趋势
+CREATE TABLE IF NOT EXISTS ops_snapshots (
+  day TEXT PRIMARY KEY,
+  apk_downloads INTEGER NOT NULL DEFAULT 0,
+  total_downloads INTEGER NOT NULL DEFAULT 0,
+  devices INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
 );

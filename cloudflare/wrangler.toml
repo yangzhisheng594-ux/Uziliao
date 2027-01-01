@@ -12,4 +12,5 @@ database_id = "e5c962ed-f2ef-4352-9393-7eba6fb9ca61"
 BACKUP_GITHUB_REPO = "yangzhisheng594-ux/Uziliao-backup"
 
 [triggers]
-crons = ["30 19 * * *"]
+# 19:30 UTC = 北京 03:30 备份到 GitHub + 记运营快照；01:00 UTC = 北京 09:00 推运营日报
+crons = ["30 19 * * *", "0 1 * * *"]

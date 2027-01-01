@@ -1102,7 +1102,7 @@ async function handleAdminMailTest(request, env) {
 function adminPageHtml() {
   return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>U资料审核后台</title>
 <style>body{font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;margin:0;background:#f5f7fa;color:#18212f}header{background:#1a3a5c;color:#fff;padding:16px 20px}h1{font-size:18px;margin:0}main{max-width:960px;margin:20px auto;padding:0 14px}.bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}input,button{font:inherit;padding:8px 12px;border-radius:8px;border:1px solid #cfd8e3}button{cursor:pointer;background:#2563eb;color:#fff;border-color:#2563eb}button.ghost{background:#fff;color:#18212f;border-color:#cfd8e3}button.red{background:#dc2626;border-color:#dc2626}.card{background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:14px;margin-bottom:12px}.muted{color:#64748b;font-size:13px}pre{white-space:pre-wrap;word-break:break-word;background:#f8fafc;padding:8px;border-radius:6px;font-size:12px}.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}h2{font-size:16px;margin:20px 0 10px}</style></head><body>
-<header><h1>U资料 · 审核与运维后台（管理员）</h1></header><main>
+<header><h1>U资料 · 审核与运维后台（管理员）</h1><p style="margin:8px 0 0;font-size:13px"><a href="/ops" style="color:#bfdbfe">小U 运营看板 →</a></p></header><main>
 <div class="bar"><input id="key" type="password" placeholder="管理员密钥（X-Admin-Key）" style="min-width:280px"><button onclick="load()">加载</button><button class="ghost" onclick="exportData()">导出 D1 JSON</button><button class="ghost" onclick="backupNow()">立即备份到 GitHub</button></div>
 <div id="msg" class="muted"></div>
 <h2>待审核上传</h2><div id="uploads">未加载</div>
@@ -1146,7 +1146,7 @@ th:first-child,td:first-child{text-align:left}th{color:var(--muted);font-weight:
 .note{font-size:12px;color:var(--muted);line-height:1.7}
 svg{width:100%;height:auto;display:block}
 </style></head><body>
-<header><h1>小U · 运营看板</h1><p>数据来自 App 端匿名埋点 + GitHub Release 下载统计 · 免费运行在 Cloudflare 上</p></header>
+<header><h1>小U · 运营看板</h1><p>数据来自 App 端匿名埋点 + GitHub Release 下载统计 · 免费运行在 Cloudflare 上 · <a href="/admin" style="color:#bfdbfe">去审核后台 →</a></p></header>
 <main>
 <div class="bar">
 <input id="key" type="password" placeholder="管理员密钥（X-Admin-Key）" style="min-width:260px">
